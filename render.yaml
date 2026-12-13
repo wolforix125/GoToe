@@ -1,0 +1,7 @@
+# Optional. Lets Render set the site up for you ("New > Blueprint"). The manual steps in DEPLOY.md work just as well.
+services:
+  - type: web
+    runtime: static
+    name: togoe
+    buildCommand: echo "nothing to build"
+    staticPublishPath: ./public

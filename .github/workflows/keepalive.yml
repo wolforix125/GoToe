@@ -1,0 +1,15 @@
+# Pings your Supabase project every 3 days so the free plan does not pause it for inactivity.
+# The key below is the PUBLIC publishable key (already visible in the game page), so it is safe in a repo.
+name: keep-supabase-awake
+on:
+  schedule:
+    - cron: "0 9 */3 * *"
+  workflow_dispatch:
+jobs:
+  ping:
+    runs-on: ubuntu-latest
+    steps:
+      - run: |
+          curl -fsS -X POST "https://qswgpoepmzoheiqsbjiw.supabase.co/rest/v1/rpc/get_leaderboard" \
+            -H "apikey: sb_publishable_u6-t6YHrnHzR6uRWAvmaUg_7BfSze32" \
+            -H "Content-Type: application/json" -d '{"p_limit":1}'
