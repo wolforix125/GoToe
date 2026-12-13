@@ -34,6 +34,16 @@ to a domain that has mail records (your own domain is ideal).
 Note: there is no password reset (no real emails exist). A player who forgets a password can create a new account;
 you can delete the old one under Supabase -> Authentication -> Users.
 
+
+## 3b. Deploy the score-checking function (needed for the global leaderboard)
+Finished games are sent to a Supabase Edge Function called `submit-score`. It replays the moves, works out the score
+itself and saves it. Without it the game shows "cannot reach the server" when a game ends.
+1. Supabase -> **Edge Functions** -> **Deploy a new function** -> **Via Editor**.
+2. Name it exactly `submit-score`. Paste the whole of `supabase/functions/submit-score/index.ts` over the sample code. **Deploy**.
+3. Open the function's **Settings** (or Details) and turn **Verify JWT** OFF, then save. (The function checks the player's
+   token itself; the gateway check blocks the browser's preflight request.)
+   With the CLI instead: `supabase functions deploy submit-score --no-verify-jwt`.
+
 ## 4. (removed) Google consent screen
 Not needed any more.
 
