@@ -15,7 +15,7 @@ const send = (status: number, body: unknown) =>
 // ---- replay:start (same rules as Game in index.html; human = Black = 1, dealer = White = 2) ----
 // A round is one board: stones until it is full, then the bell (-3): the board is resolved by liberties (groups of 1-3 stones with no liberty are captured as prisoners for the
 // other side; the side that placed the last stone captures first). Prisoners add up over the whole game.
-// Score = stones with an orthogonal friend (1 point each) + all prisoners won. Black (the human) must be strictly ahead of White at the bell to go on, otherwise the game ends.
+// Score = stones with an orthogonal friend (1 point each) + all prisoners won, and White also gets KOMI. Black (the human) must be strictly ahead of White (komi included) at the bell to go on, otherwise the game ends.
 // After a round Black is ahead in: -2 = END THE GAME; a stone instead = continue. Continuing keeps the stones left; if nothing was captured the table is cleared and Black opens a fresh round.
 // Scores have no ceiling: prisoners keep adding up for as long as Black stays ahead.
 const secOf = (i: number) => Math.floor(i / 27) * 3 + Math.floor((i % 9) / 3);
@@ -31,7 +31,7 @@ for (let i = 0; i < 81; i++) {
   for (const [dr, dc] of [[-1, 0], [1, 0], [0, -1], [0, 1]]) { const nr = r + dr, nc = c + dc; if (nr >= 0 && nr < 9 && nc >= 0 && nc < 9) o.push(nr * 9 + nc); }
   N4.push(o);
 }
-const KOMI = 0;
+const KOMI = 7;   // as in Go: White (the dealer) gets +7 komi. Must match KOMI in public/index.html. Keep it a whole number: the database stores whole scores.
 const WEAK = 3;
 
 function dead(cells: number[], victim: number) {
