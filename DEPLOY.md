@@ -40,6 +40,10 @@ Finished games are sent to a Supabase Edge Function called `submit-score`. It re
 itself and saves it. Without it the game shows "cannot reach the server" when a game ends.
 1. Supabase -> **Edge Functions** -> **Deploy a new function** -> **Via Editor**.
 2. Name it exactly `submit-score`. Paste the whole of `supabase/functions/submit-score/index.ts` over the sample code. **Deploy**.
+   **Redeploy this function every time `index.ts` changes.** It replays the whole game: stones, the bell (-3: resolves the board by liberties and counts),
+   the stay-ahead rule (Black must be strictly ahead at every bell or the game ends), the confirm step (-2 = end right after the bell; a stone instead =
+   continue), stalemate table clears, and the score (connected stones + prisoners, no ceiling). It accepts up to 20000 moves per game.
+   If an old copy is still deployed, finished games will be rejected as invalid.
 3. Open the function's **Settings** (or Details) and turn **Verify JWT** OFF, then save. (The function checks the player's
    token itself; the gateway check blocks the browser's preflight request.)
    With the CLI instead: `supabase functions deploy submit-score --no-verify-jwt`.
