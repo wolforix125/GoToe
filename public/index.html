@@ -957,6 +957,7 @@ async function doWaiver() {   // walk past the switch and the first painting; th
   const tgt = b.p.clone().addScaledVector(b.f, d), sx = dw / sw * vw / .8, sz = dh / sh * vh / 1.18, q1 = new THREE.Quaternion().setFromRotationMatrix(new THREE.Matrix4().makeBasis(b.r, b.f.clone().negate(), b.u.clone().negate()));
   thud(false);
   await hAnim(1100, e => { pp.lerpVectors(p0, tgt, e); paperMesh.quaternion.identity().slerp(q1, e); paperMesh.scale.set(1 + (sx - 1) * e, 1, 1 + (sz - 1) * e); }, x => x * x * (3 - 2 * x));
+  setTimeout(() => { paperMesh.visible = false; }, 380);   // the real menu has faded in over it, so the paper model is removed
   await signWaiver(); ST.signed = true; paperMesh.visible = false;
   hallItems.splice(hallItems.indexOf(paperMesh), 1); thud(false);   // the waiver is yours now: it does not come back to the table
   await openDoor();
