@@ -129,7 +129,7 @@ body{height:100dvh}
 #blackout{position:absolute;inset:0;background:#000;opacity:0;pointer-events:none;z-index:10;transition:opacity 1.4s}
 #blackout.on{opacity:1}
 #lids{position:absolute;inset:0;z-index:10;pointer-events:none;display:none}
-#lids i{position:absolute;left:-5%;width:110%;height:50%;background:#000;transition:transform 1.5s cubic-bezier(.5,0,.2,1);box-shadow:0 0 60px 30px #000}
+#lids i{position:absolute;left:-5%;width:110%;height:50%;background:#000;transition:transform .9s cubic-bezier(.5,0,.2,1);box-shadow:0 0 60px 30px #000}
 #lids i:first-child{top:0;transform:translateY(0)} #lids i:last-child{bottom:0;transform:translateY(0)}
 #lids.open i:first-child{transform:translateY(-110%)} #lids.open i:last-child{transform:translateY(110%)}
 #lids.half i:first-child{transform:translateY(-38%);transition-duration:.9s} #lids.half i:last-child{transform:translateY(38%);transition-duration:.9s}
@@ -776,7 +776,7 @@ function animateCaptures(before, after, firstVictim) {   // resolves when every 
 const WK = { on: false, k: 1 };   // you, waking on the floor: k goes 0 (lying) -> 1 (back in your seat)
 const LP = new THREE.CatmullRomCurve3([[0, -9.4], [8.9, -8.8], [9.8, 1.5], [8.6, 9], [2.4, 9.9], [.3, 9.1]].map(([x, z]) => new THREE.Vector3(x, 0, z)), false, "catmullrom", .5), LEN = LP.getLength();
 function loseDirector(t) {
-  const e = t - D.t0; D.e = e; const su = ease(clamp01((e - 900) / 1800)), w = clamp01((e - 3200) / 5000), wl = e > 3200 && e < 8200 ? 1 : 0;
+  const e = (t - D.t0) * 1.6; D.e = e; const su = ease(clamp01((e - 900) / 1800)), w = clamp01((e - 3200) / 5000), wl = e > 3200 && e < 8200 ? 1 : 0;
   D.walk += (wl - D.walk) * .1; D.look = ease(clamp01((e - 2000) / 1400)) * (.8 + .15 * ease(clamp01((e - 7600) / 1400)));   // your eyes follow him up and around the table
   if (!D.stand && e > 900) { D.stand = true; creak(1500); thud(true); }
   chairG.position.z = -2.3 * su; chairG.rotation.y = .14 * su; lap.visible = su < .35; robe.visible = su > .02;
@@ -871,11 +871,12 @@ const eyesH = []; [1.5, -11].forEach(z => { hb(.08, 1.7, 1.2, gold, -2.84, .3, z
   [-.2, .2].forEach(dz => { const e = hb(.04, .07, .12, new THREE.MeshBasicMaterial({ color: 0xff2a1a, fog: false }), -2.79, .5, z + dz); e.visible = false; eyesH.push(e); }); });
 const ST = { light: false, key: false, signed: false, busy: true, lt0: 0, ready: false };
 const narr = (s, hold = 2400) => new Promise(res => { clearInterval(narrT); const el = $("story"); el.style.opacity = 1; el.textContent = ""; let n = 0;
-  narrT = setInterval(() => { el.textContent = s.slice(0, ++n); if (n >= s.length) { clearInterval(narrT); setTimeout(() => { if (el.textContent === s) el.style.opacity = 0; res(); }, hold); } }, 42); });
+  narrT = setInterval(() => { el.textContent = s.slice(0, ++n); if (n >= s.length) { clearInterval(narrT); setTimeout(() => { if (el.textContent === s) el.style.opacity = 0; res(); }, hold / 1.8); } }, 24); });
 /* The player's body: a rig the camera follows. x/z walk the hall, y is eye height, yaw/pitch/roll are where you look. */
 const HR = { x: 0, y: .3, z: 7, yaw: 0, pitch: 0, roll: 0, w: 0 };
 let walkPh = 0;
-const hAnim = (ms, f, e = ease) => new Promise(res => { const t0 = performance.now(); (function k() { const u = clamp01((performance.now() - t0) / ms); f(e(u), u); u < 1 ? requestAnimationFrame(k) : res(); })(); });
+const HSPD = 1.8, hwt = ms => wait(ms / HSPD);   // everything in the hallway runs this much faster
+const hAnim = (ms, f, e = ease) => new Promise(res => { const t0 = performance.now(); ms /= HSPD; (function k() { const u = clamp01((performance.now() - t0) / ms); f(e(u), u); u < 1 ? requestAnimationFrame(k) : res(); })(); });
 const angTo = (a, b) => a + ((((b - a + Math.PI) % (2 * Math.PI)) + 2 * Math.PI) % (2 * Math.PI) - Math.PI);
 const yawAt = (px, pz, fx = HR.x, fz = HR.z) => Math.atan2(-(px - fx), -(pz - fz));
 function footstep() {
@@ -948,10 +949,10 @@ async function hallAct(id) {
 async function doSwitch() {   // walk to the wall, reach out in the dark, flip the switch
   ST.busy = true; clearInterval(narrT); $("story").style.opacity = 0;
   await walk(1.8, -.2, yawAt(2.8, -1, 1.8, -.2), -.12);
-  await hAt(new THREE.Vector3(2.62, -.28, -1), 800); await wait(250); await hGrip(.5, 150);
+  await hAt(new THREE.Vector3(2.62, -.28, -1), 800); await hwt(250); await hGrip(.5, 150);
   click(false); thud(true); hAnim(160, e => { swLever.rotation.z = .5 - e; swLever.position.y = .1 - .2 * e; });
-  await wait(140); ST.light = true; ST.lt0 = performance.now(); click(true); await hGrip(0, 200); await hHide(700);
-  narr("the light hums. it should not be on.", 2200); await wait(1900); ST.busy = false;
+  await hwt(140); ST.light = true; ST.lt0 = performance.now(); click(true); await hGrip(0, 200); await hHide(700);
+  narr("the light hums. it should not be on.", 2200); await hwt(1900); ST.busy = false;
 }
 async function doKey() {   // turn away from the wall, cross to the floor, crouch and pick the key up
   ST.busy = true; clearInterval(narrT); $("story").style.opacity = 0;
@@ -960,9 +961,9 @@ async function doKey() {   // turn away from the wall, cross to the floor, crouc
   await Promise.all([eyeTo(-1.0, 1000), turnTo(yw, -.95, 1000)]);
   await hAt(new THREE.Vector3(kp.x, kp.y + .08, kp.z), 800); await hGrip(.9, 260); PH.carry = keyG; thud(false);
   await Promise.all([hView(900), eyeTo(-.5, 900), turnTo(yw, -.1, 900)]);
-  narr("a key. still warm.", 1800); await wait(1500);
+  narr("a key. still warm.", 1800); await hwt(1500);
   await hHide(600); PH.carry = null; keyG.visible = false; ST.key = true; await hGrip(0, 10);
-  await Promise.all([eyeTo(.3, 1000), turnTo(HR.yaw, 0, 1000)]); await wait(300); ST.busy = false;
+  await Promise.all([eyeTo(.3, 1000), turnTo(HR.yaw, 0, 1000)]); await hwt(300); ST.busy = false;
 }
 async function doWaiver() {   // across the hall to the little table, lift the paper to your face, sign it, set it back
   ST.busy = true; clearInterval(narrT); $("story").style.opacity = 0;
@@ -971,7 +972,7 @@ async function doWaiver() {   // across the hall to the little table, lift the p
   await hAt(new THREE.Vector3(pp.x, pp.y + .1, pp.z), 800); await hGrip(.7, 220); PH.carry = paperMesh; thud(false);
   await Promise.all([hView(1000), turnTo(yw, -.15, 1000)]);
   narr("a waiver. only a line for your name.", 1200);
-  await wait(900); await signWaiver(); ST.signed = true;
+  await hwt(900); await signWaiver(); ST.signed = true;
   PH.carry = null; paperMesh.quaternion.identity(); await Promise.all([hAt(new THREE.Vector3(pp.x, pp.y + .15, pp.z), 700), turnTo(yw, -.72, 700)]);
   paperMesh.position.set(pp.x, -1.47, pp.z); thud(false); await hGrip(0, 200); await hHide(600);
   await turnTo(HR.yaw, 0, 800); narr(`you wrote "${playerName}". you do not remember reading it.`, 3000); ST.busy = false;
@@ -979,12 +980,12 @@ async function doWaiver() {   // across the hall to the little table, lift the p
 async function openDoor() {   // the long walk down the hall, the door swings open on its own, and you go through
   ST.busy = true; clearInterval(narrT); $("story").style.opacity = 0;
   await walk(0, -13.6, 0, 0);
-  await wait(500); thud(true); narr("the door opens by itself.", 1400); creak(1700);
+  await hwt(500); thud(true); narr("the door opens by itself.", 1400); creak(1700);
   hAnim(1700, e => { doorG.rotation.y = -1.35 * e; orange.intensity = 1.8 * e; });
-  await wait(1800); HR.w = 1; const z0 = HR.z, ph0 = walkPh; let last = 0;
+  await hwt(1800); HR.w = 1; const z0 = HR.z, ph0 = walkPh; let last = 0;
   await hAnim(2600, e => { HR.z = z0 - 5.4 * e; walkPh = ph0 + e * 4 * Math.PI; const k = Math.floor(walkPh / Math.PI) - Math.floor(ph0 / Math.PI); if (k > last) { last = k; footstep(); } }, x => x);
   HR.w = 0;
-  const it = $("intro"); it.style.transition = "opacity 1.2s"; it.classList.remove("gone"); await wait(1500);
+  const it = $("intro"); it.style.transition = "opacity 1.2s"; it.classList.remove("gone"); await hwt(1500);
   phase = "room"; hall.visible = false; scene.fog = roomFog; it.style.transition = ""; renderer.domElement.style.cursor = "default";
   await enterRoom();
 }
@@ -1006,19 +1007,27 @@ let hallDip = 0;
 const lidsEl = $("lids");
 const lidsSet = c => { lidsEl.className = c; };
 async function wakeFloor(floor, rise, extra) {   // eyes flutter open on the floor; you push up and stand. Shared by the hallway opening and the death loop.
-  lidsEl.style.display = "block"; lidsSet(""); await wait(200); thump(); lidsSet("half"); await wait(1000); lidsSet("fast"); await wait(260); lidsSet(""); await wait(500); thump();
-  lidsSet("open"); if (extra) extra(); await rise(); await wait(500); lidsEl.style.display = "none";
+  lidsEl.style.display = "block"; lidsSet(""); await hwt(200); thump(); lidsSet("half"); await hwt(1000); lidsSet("fast"); await hwt(260); lidsSet(""); await hwt(500); thump();
+  lidsSet("open"); if (extra) extra(); await rise(); await hwt(500); lidsEl.style.display = "none";
 }
 $("enter").onclick = async () => {
-  $("enter").style.display = "none"; startDrone(); lidsEl.style.display = "block"; lidsSet(""); $("intro").classList.add("gone"); await wait(1400);
+  if ($("enter").style.display === "none") return; $("enter").style.display = "none"; startDrone(); lidsEl.style.display = "block"; lidsSet(""); $("intro").classList.add("gone"); await hwt(900);
   Object.assign(HR, { x: .4, y: -2.1, z: 7, yaw: .5, pitch: .25, roll: 1.4, w: 0 });
   await wakeFloor(0, async () => {   // roll off your side, get up on your hands, stand
-    await Promise.all([hAnim(1500, e => { HR.roll = 1.4 * (1 - e); HR.pitch = .25 - .75 * e; HR.y = -2.1 + .9 * e; HR.yaw = .5 - .3 * e; }), wait(0)]); thud(true);
+    await Promise.all([hAnim(1500, e => { HR.roll = 1.4 * (1 - e); HR.pitch = .25 - .75 * e; HR.y = -2.1 + .9 * e; HR.yaw = .5 - .3 * e; }), hwt(0)]); thud(true);
     await hAnim(1800, e => { HR.y = -1.2 + 1.5 * e; HR.pitch = -.5 + .5 * e; HR.yaw = .2 - .2 * e; HR.w = Math.sin(e * Math.PI) * .6; walkPh += .06; });
     HR.w = 0;
   });
-  await narr("it is dark in here. something hums on the wall.", 3000); ST.ready = true; ST.busy = false;
+  narr("it is dark in here. something hums on the wall.", 1800); await hwt(1400); ST.ready = true; ST.busy = false; autoRun();
 };
+let autoOn = false;
+async function autoRun() {   // nothing to click: you walk through the hallway on your own (only your name needs typing)
+  if (autoOn) return; autoOn = true;
+  while (phase === "hall" && !(ST.light && ST.key && ST.signed)) { await hallAct(nextId()); await hwt(350); }
+  if (phase === "hall") await hallAct("door");
+}
+document.addEventListener("pointerdown", () => { try { if (actx && actx.state === "suspended") actx.resume(); } catch (x) {} });
+setTimeout(() => { if ($("enter").style.display !== "none") $("enter").click(); }, 2600);   // the opening starts by itself
 // Inscryption touches: worn cards left on the table, dust drifting through the candlelight
 [[-6.4, 3.4, .5], [6.4, 4.2, -.4], [6.5, -1.4, .9], [-6.5, -.6, -.8]].forEach(([x, z, r]) => {
   const k = new THREE.Group(); k.position.set(x, .08, z); k.rotation.y = r;
@@ -1404,6 +1413,7 @@ function showOver(s, kind) {
   endAnim = kind === "lose" ? "wake" : kind; $("over").className = kind + (kind === "lose" ? " wake" : "");
   if (kind === "win") { lightsOut = false; stage.classList.add("win"); sting(true); }
   $("getUp").textContent = kind === "lose" ? "GET UP" : "SIT DOWN AGAIN"; $("getUp").disabled = false;
+  clearTimeout(showOver.t); showOver.t = setTimeout(() => $("getUp").click(), 9000);   // you get up on your own after a moment (Space or Enter does it sooner)
   t.classList.toggle("live", !!botSide && w === 3 - botSide);
   if (!w) { t.textContent = "STALEMATE"; sub.textContent = "Nobody leaves. Nobody wins."; }
   else if (!botSide) { t.textContent = (w === 1 ? "BLACK" : "WHITE") + " WINS"; sub.textContent = "The table is hungry. It will ask again."; }
@@ -1418,16 +1428,16 @@ function showOver(s, kind) {
 async function loseSequence(s) {   // he stands, walks round the table and kills you; black; you wake on the floor with the result in front of you
   const bo = $("blackout"), my = s; endAnim = "lose"; lightsOut = false; D.on = true; D.hit = false; D.stand = false; D.t0 = performance.now(); stage.classList.add("lose");
   await new Promise(r => { const k = setInterval(() => { if (D.hit || !endSeq) { clearInterval(k); r(); } }, 50); }); if (!endSeq) return;
-  await wait(650); bo.classList.add("on"); await wait(1800); if (!endSeq) return;
+  await wait(400); bo.classList.add("on"); await wait(1100); if (!endSeq) return;
   bo.style.transition = "none"; lidsEl.style.display = "block"; lidsSet(""); bo.classList.remove("on"); void bo.offsetWidth; bo.style.transition = "";
   dealer3.position.set(0, -4.4, -9.4); dealer3.rotation.y = 0; dealer3.scale.setScalar(DS); robe.visible = false; lap.visible = true; chairG.position.z = 0; chairG.rotation.y = 0;
   D.on = false; D.hit = false; D.look = 0; D.walk = 0; stage.classList.remove("lose", "shake"); stage.classList.add("woozy"); WK.on = true; WK.k = 0; lightsOut = false; endAnim = "wake"; jolt = 0;
-  await wait(900); thump(); lidsSet("half"); await wait(1100); lidsSet("fast"); await wait(280); lidsSet("open"); thump();
-  showOver(s, "lose"); await wait(1600); stage.classList.remove("woozy"); await wait(200); lidsEl.style.display = "none";
+  await wait(500); thump(); lidsSet("half"); await wait(700); lidsSet("fast"); await wait(200); lidsSet("open"); thump();
+  showOver(s, "lose"); await wait(1100); stage.classList.remove("woozy"); await wait(200); lidsEl.style.display = "none";
 }
 $("getUp").onclick = async () => {   // get up off the floor (or sit back down) and play again
-  const b = $("getUp"); if (b.disabled) return; b.disabled = true; const bo = $("blackout"), lose = WK.on; $("over").classList.remove("show");
-  if (lose) { await hAnim(3400, e => { WK.k = e; }, x => x); footstep(); await wait(200); }
+  const b = $("getUp"); if (b.disabled) return; b.disabled = true; clearTimeout(showOver.t); const bo = $("blackout"), lose = WK.on; $("over").classList.remove("show");
+  if (lose) { await hAnim(2600, e => { WK.k = e; }, x => x); footstep(); await wait(200); }
   else { bo.classList.add("on"); await wait(1500); }
   applySize(selSize); say(pick(Game.mode === 4 ? LINES.start4 : LINES.start)); if (!lose) { await wait(250); bo.classList.remove("on"); }
 };
@@ -1568,11 +1578,12 @@ async function signWaiver() {   // type your name on the line, press Enter or SI
 }
 async function enterRoom() {
 
-  $("introT").textContent = ""; startMusic(); entranceSfx(); introStart = performance.now(); await wait(1800);
+  $("introT").textContent = ""; startMusic(); entranceSfx(); introStart = performance.now(); await wait(1100);
   stage.classList.add("shake"); setTimeout(() => stage.classList.remove("shake"), 650); thud(true); thump();
   $("intro").classList.add("gone"); say(pick(Game.mode === 4 ? LINES.start4 : LINES.start));
 };
 applySize(3); say(pick(LINES.start)); Online.init();
+document.addEventListener("keydown", e => { try { if (actx && actx.state === "suspended") actx.resume(); } catch (x) {} if ((e.key === " " || e.key === "Enter") && $("over").classList.contains("show") && !/INPUT|TEXTAREA/.test((document.activeElement || {}).tagName || "")) { e.preventDefault(); $("getUp").click(); } });
 </script>
 </body>
 </html>
