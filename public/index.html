@@ -76,6 +76,8 @@ h1,#introT{display:none}
 body{height:100dvh}
 #stage{min-height:100dvh}
 #waiver{display:none;position:absolute;z-index:8;left:50%;top:50%;transform:translate(-50%,-50%);width:min(340px,90vw);max-height:94dvh;overflow-y:auto;background:#cbbd98;box-shadow:0 0 50px #000,inset 0 0 40px rgba(60,40,10,.5);padding:18px 18px 14px}
+#waiver{animation:wvin .35s ease-out}
+@keyframes wvin{from{opacity:0}to{opacity:1}}
 #waiver .wvhead{color:#5a1015;font-size:11px;letter-spacing:.2em;text-align:center;margin-bottom:12px;border-bottom:2px solid #221a0e;padding-bottom:8px}
 #waiver .wvmenu{margin-top:14px;padding-top:10px;border-top:2px dashed #221a0e}
 #waiver .wvwho{color:#2a2214;font-size:8px;text-align:center;margin-bottom:8px}
@@ -776,7 +778,7 @@ function animateCaptures(before, after, firstVictim) {   // resolves when every 
 const WK = { on: false, k: 1 };   // you, waking on the floor: k goes 0 (lying) -> 1 (back in your seat)
 const LP = new THREE.CatmullRomCurve3([[0, -9.4], [8.9, -8.8], [9.8, 1.5], [8.6, 9], [2.4, 9.9], [.3, 9.1]].map(([x, z]) => new THREE.Vector3(x, 0, z)), false, "catmullrom", .5), LEN = LP.getLength();
 function loseDirector(t) {
-  const e = (t - D.t0) * 1.6; D.e = e; const su = ease(clamp01((e - 900) / 1800)), w = clamp01((e - 3200) / 5000), wl = e > 3200 && e < 8200 ? 1 : 0;
+  const e = (t - D.t0) * 1.2; D.e = e; const su = ease(clamp01((e - 900) / 1800)), w = clamp01((e - 3200) / 5000), wl = e > 3200 && e < 8200 ? 1 : 0;
   D.walk += (wl - D.walk) * .1; D.look = ease(clamp01((e - 2000) / 1400)) * (.8 + .15 * ease(clamp01((e - 7600) / 1400)));   // your eyes follow him up and around the table
   if (!D.stand && e > 900) { D.stand = true; creak(1500); thud(true); }
   chairG.position.z = -2.3 * su; chairG.rotation.y = .14 * su; lap.visible = su < .35; robe.visible = su > .02;
@@ -853,11 +855,11 @@ const hallItems = [], item = (id, o) => { o.traverse(c => c.userData.id = id); h
 const doorM = std({ map: wood("#2b1a10", "#0c0603"), roughness: .7, emissive: 0xff5a10, emissiveIntensity: 0 });
 const doorG = new THREE.Group(); doorG.position.set(-1.1, -.2, -17.8); hall.add(doorG); hb(2.2, 4.3, .16, doorM, 1.1, 0, 0, doorG);
 const knob = new THREE.Mesh(new THREE.SphereGeometry(.13, 8, 6), gold); knob.position.set(1.8, -.1, .2); doorG.add(knob); item("door", doorG);
-const swMat = std({ color: 0x8a8070, roughness: .5, emissive: 0xff7a1a, emissiveIntensity: 0 }), swG = new THREE.Group(); swG.position.set(2.8, -.3, 5.0); hall.add(swG);
+const swMat = std({ color: 0x8a8070, roughness: .5, emissive: 0xff7a1a, emissiveIntensity: 0 }), swG = new THREE.Group(); swG.position.set(2.8, -.3, 2.2); hall.add(swG);
 hb(.12, .7, .45, swMat, 0, 0, 0, swG); item("sw", swG);
 const paperMat = std({ color: 0xd8c9a0, roughness: .95, emissive: 0xffeeaa, emissiveIntensity: 0 });
-hb(1.8, .12, 1.2, hallWood, -2.1, -1.55, 4.2); [[-2.9, 3.7], [-1.3, 3.7], [-2.9, 4.7], [-1.3, 4.7]].forEach(([x, z]) => hb(.12, .9, .12, hallSlat, x, -2, z));
-const paperMesh = item("paper", hb(.8, .03, 1, paperMat, -2.1, -1.47, 4.2)); const pen = new THREE.Mesh(new THREE.CylinderGeometry(.03, .03, .5, 5), blk); pen.rotation.z = Math.PI / 2; pen.position.set(-1.6, -1.44, 4.5); hall.add(pen);
+hb(1.8, .12, 1.2, hallWood, -2.1, -1.55, -3.5); [[-2.9, -4], [-1.3, -4], [-2.9, -3], [-1.3, -3]].forEach(([x, z]) => hb(.12, .9, .12, hallSlat, x, -2, z));
+const paperMesh = item("paper", hb(.8, .03, 1, paperMat, -2.1, -1.47, -3.5)); const pen = new THREE.Mesh(new THREE.CylinderGeometry(.03, .03, .5, 5), blk); pen.rotation.z = Math.PI / 2; pen.position.set(-1.6, -1.44, -3.2); hall.add(pen);
 const keyMat = std({ color: 0xc8a24a, metalness: .8, roughness: .3, emissive: 0xffc040, emissiveIntensity: 0 }), keyG = new THREE.Group(); keyG.position.set(.7, -2.38, -3.2); keyG.rotation.y = .6; keyG.scale.setScalar(1.6); hall.add(keyG);
 hb(.7, .05, .1, keyMat, 0, 0, 0, keyG); hb(.12, .05, .2, keyMat, .22, 0, .1, keyG); hb(.1, .05, .14, keyMat, .1, 0, .1, keyG);
 const kr = new THREE.Mesh(new THREE.TorusGeometry(.14, .04, 5, 8), keyMat); kr.rotation.x = Math.PI / 2; kr.position.x = -.42; keyG.add(kr); keyG.visible = false;
@@ -871,11 +873,11 @@ const eyesH = []; [1.5, -11].forEach(z => { hb(.08, 1.7, 1.2, gold, -2.84, .3, z
   [-.2, .2].forEach(dz => { const e = hb(.04, .07, .12, new THREE.MeshBasicMaterial({ color: 0xff2a1a, fog: false }), -2.79, .5, z + dz); e.visible = false; eyesH.push(e); }); });
 const ST = { light: false, key: true, signed: false, busy: true, lt0: 0, ready: false };
 const narr = (s, hold = 2400) => new Promise(res => { clearInterval(narrT); const el = $("story"); el.style.opacity = 1; el.textContent = ""; let n = 0;
-  narrT = setInterval(() => { el.textContent = s.slice(0, ++n); if (n >= s.length) { clearInterval(narrT); setTimeout(() => { if (el.textContent === s) el.style.opacity = 0; res(); }, hold / 1.8); } }, 24); });
+  narrT = setInterval(() => { el.textContent = s.slice(0, ++n); if (n >= s.length) { clearInterval(narrT); setTimeout(() => { if (el.textContent === s) el.style.opacity = 0; res(); }, hold / 1.15); } }, 24); });
 /* The player's body: a rig the camera follows. x/z walk the hall, y is eye height, yaw/pitch/roll are where you look. */
 const HR = { x: 0, y: .3, z: 7, yaw: 0, pitch: 0, roll: 0, w: 0 };
 let walkPh = 0;
-const HSPD = 1.8, hwt = ms => wait(ms / HSPD);   // everything in the hallway runs this much faster
+const HSPD = 1.15, hwt = ms => wait(ms / HSPD);   // everything in the hallway runs this much faster
 const hAnim = (ms, f, e = ease) => new Promise(res => { const t0 = performance.now(); ms /= HSPD; (function k() { const u = clamp01((performance.now() - t0) / ms); f(e(u), u); u < 1 ? requestAnimationFrame(k) : res(); })(); });
 const angTo = (a, b) => a + ((((b - a + Math.PI) % (2 * Math.PI)) + 2 * Math.PI) % (2 * Math.PI) - Math.PI);
 const yawAt = (px, pz, fx = HR.x, fz = HR.z) => Math.atan2(-(px - fx), -(pz - fz));
@@ -924,26 +926,26 @@ async function hallAct(id) {
 }
 async function doSwitch() {   // walk to the wall in the dark and flip the switch
   ST.busy = true; clearInterval(narrT); $("story").style.opacity = 0;
-  await walk(1.2, 5.6, Math.max(-.62, yawAt(2.8, 5, 1.2, 5.6)), -.12);
+  await walk(1.9, 4.0, 0, -.04);
   await hwt(250); click(false); thud(true); await hAnim(180, e => { swLever.rotation.z = .5 - e; swLever.position.y = .1 - .2 * e; });
   ST.light = true; ST.lt0 = performance.now(); click(true);
   narr("the light hums. it should not be on.", 1800); await hwt(1200); ST.busy = false;
 }
-async function doWaiver() {   // cross to the little table; the waiver lifts to your face; you sign; it settles back
+async function doWaiver() {   // walk past the switch and the first painting; the paper itself lifts to your face and becomes the waiver; you keep facing the door
   ST.busy = true; clearInterval(narrT); $("story").style.opacity = 0;
-  const pp = paperMesh.position, yw = Math.min(.62, yawAt(pp.x, pp.z, -.3, 4.9)), p0 = pp.clone();
-  await walk(-.3, 4.9, yw, -.32);
-  const b = basis(), tgt = b.p.addScaledVector(b.f, 1.15).addScaledVector(b.u, -.1); thud(false);
-  await Promise.all([turnTo(yw, -.12, 700), hAnim(700, e => { pp.lerpVectors(p0, tgt, e); paperMesh.quaternion.setFromUnitVectors(Yax, b.p.clone().sub(pp).normalize()); })]);
-  narr("a waiver. only a line for your name.", 900); await signWaiver(); ST.signed = true;
-  await Promise.all([turnTo(yw, -.32, 600), hAnim(600, e => { pp.lerpVectors(tgt, p0, e); paperMesh.quaternion.slerp(new THREE.Quaternion(), e); })]);
-  paperMesh.position.copy(p0); paperMesh.quaternion.identity(); thud(false); narr(`you wrote "${playerName}". you do not remember reading it.`, 1800); await hwt(300); ST.busy = false;
+  const pp = paperMesh.position, p0 = pp.clone();
+  await walk(-.6, -1.9, 0, -.08);
+  const b = basis(), tgt = b.p.addScaledVector(b.f, .95).addScaledVector(b.u, -.05); thud(false);
+  await hAnim(900, e => { pp.lerpVectors(p0, tgt, e); paperMesh.scale.set(1 + 1.2 * e, 1, 1 + 1.2 * e); paperMesh.quaternion.setFromUnitVectors(Yax, b.p.clone().sub(pp).normalize()); });
+  await signWaiver(); ST.signed = true; paperMesh.visible = false;
+  paperMesh.position.copy(p0); paperMesh.quaternion.identity(); paperMesh.scale.set(1, 1, 1); paperMesh.visible = true; thud(false);
+  await openDoor();
 }
 async function openDoor() {   // the door starts to open, slowly, long before you reach it, and you never stop walking
   ST.busy = true; clearInterval(narrT); $("story").style.opacity = 0;
   narr("the door opens by itself.", 1500); creak(6500); thud(true);
-  hAnim(11000, e => { doorG.rotation.y = -1.35 * e; orange.intensity = 1.8 * e; }, x => x * x * (3 - 2 * x));
-  await walk(0, -19.2, 0, 0, 2.1);
+  hAnim(8000, e => { doorG.rotation.y = -1.35 * e; orange.intensity = 1.8 * e; }, x => x * x * (3 - 2 * x));
+  await walk(0, -19.2, 0, 0, 1.25);
   const it = $("intro"); it.style.transition = "opacity 1.2s"; it.classList.remove("gone"); await hwt(1500);
   phase = "room"; hall.visible = false; scene.fog = roomFog; it.style.transition = ""; renderer.domElement.style.cursor = "default";
   await enterRoom();
@@ -977,7 +979,7 @@ $("enter").onclick = async () => {
     await hAnim(1800, e => { HR.y = -1.2 + 1.5 * e; HR.pitch = -.5 + .5 * e; HR.yaw = .2 - .2 * e; HR.w = Math.sin(e * Math.PI) * .6; walkPh += .06; });
     HR.w = 0;
   });
-  narr("it is dark in here. something hums on the wall.", 1800); await hwt(1400); ST.ready = true; ST.busy = false; autoRun();
+  narr("it is dark in here. something hums on the wall.", 2400); await hwt(1400); ST.ready = true; ST.busy = false;
 };
 let autoOn = false;
 async function autoRun() {   // nothing to click: you walk through the hallway on your own (only your name needs typing)
