@@ -855,8 +855,8 @@ const hallItems = [], item = (id, o) => { o.traverse(c => c.userData.id = id); h
 const doorM = std({ map: wood("#2b1a10", "#0c0603"), roughness: .7, emissive: 0xff5a10, emissiveIntensity: 0 });
 const doorG = new THREE.Group(); doorG.position.set(-1.1, -.2, -17.8); hall.add(doorG); hb(2.2, 4.3, .16, doorM, 1.1, 0, 0, doorG);
 const knob = new THREE.Mesh(new THREE.SphereGeometry(.13, 8, 6), gold); knob.position.set(1.8, -.1, .2); doorG.add(knob); item("door", doorG);
-const swMat = std({ color: 0x8a8070, roughness: .5, emissive: 0xff7a1a, emissiveIntensity: 0 }), swG = new THREE.Group(); swG.position.set(2.8, -.3, 2.2); hall.add(swG);
-hb(.12, .7, .45, swMat, 0, 0, 0, swG); item("sw", swG);
+const swMat = std({ color: 0x8a8070, roughness: .5, emissive: 0xff7a1a, emissiveIntensity: 0 }), swG = new THREE.Group(); swG.position.set(2.8, -.2, 3.2); hall.add(swG);
+hb(.06, .56, .32, swMat, .07, 0, 0, swG); hb(.02, .44, .22, swMat, .03, 0, 0, swG); item("sw", swG);   // a flat wall plate, flush with the wall, with a rocker toggle
 const paperMat = std({ color: 0xd8c9a0, roughness: .95, emissive: 0xffeeaa, emissiveIntensity: 0 });
 hb(1.8, .12, 1.2, hallWood, -2.1, -1.55, -3.5); [[-2.9, -4], [-1.3, -4], [-2.9, -3], [-1.3, -3]].forEach(([x, z]) => hb(.12, .9, .12, hallSlat, x, -2, z));
 const paperMesh = item("paper", hb(.8, .03, 1.18, paperMat, -2.1, -1.47, -3.5));
@@ -925,7 +925,7 @@ async function walk(x, z, face, pitch = 0, slow = 1) {   // steps with a head bo
 }
 const turnTo = (yaw, pitch, ms = 900) => { const y0 = HR.yaw, p0 = HR.pitch, yE = angTo(y0, yaw); return hAnim(ms, e => { HR.yaw = y0 + (yE - y0) * e; HR.pitch = p0 + (pitch - p0) * e; }); };
 const eyeTo = (y, ms = 900) => { const y0 = HR.y; return hAnim(ms, e => { HR.y = y0 + (y - y0) * e; }); };
-const swLever = hb(.2, .08, .08, blk, -.08, .1, 0, swG); swLever.rotation.z = .5;
+const swLever = new THREE.Group(); swLever.position.set(0, 0, 0); swG.add(swLever); hb(.07, .22, .09, blk, -.02, 0, 0, swLever); swLever.rotation.z = -.4;   // the rocker pivots on its middle
 const basis = () => ({ p: camera.position.clone().sub(new THREE.Vector3(HX, 0, 0)), f: new THREE.Vector3(0, 0, -1).applyQuaternion(camera.quaternion), r: new THREE.Vector3(1, 0, 0).applyQuaternion(camera.quaternion), u: new THREE.Vector3(0, 1, 0).applyQuaternion(camera.quaternion) });
 function hallPick(e) {
   const r = renderer.domElement.getBoundingClientRect(); ndc.set(((e.clientX - r.left) / r.width) * 2 - 1, -((e.clientY - r.top) / r.height) * 2 + 1);
@@ -943,8 +943,8 @@ async function hallAct(id) {
 }
 async function doSwitch() {   // walk to the wall in the dark and flip the switch
   ST.busy = true; clearInterval(narrT); $("story").style.opacity = 0;
-  await walk(1.9, 4.0, 0, -.04);
-  await hwt(250); click(false); thud(true); await hAnim(180, e => { swLever.rotation.z = .5 - e; swLever.position.y = .1 - .2 * e; });
+  await walk(1.9, 5.3, 0, -.04);
+  await hwt(250); click(false); thud(true); await hAnim(180, e => { swLever.rotation.z = -.4 + .8 * e; });
   ST.light = true; ST.lt0 = performance.now(); click(true);
   narr("the light hums. it should not be on.", 1800); await hwt(1200); ST.busy = false;
 }
