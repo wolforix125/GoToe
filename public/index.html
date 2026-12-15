@@ -676,7 +676,6 @@ const BOWL = [null, new THREE.Vector3(6.5, .62, -3), new THREE.Vector3(-6.5, .62
   add(new THREE.CylinderGeometry(.75, .5, .42, 10), std({ color: 0x3a2412, roughness: .6, flatShading: true }), b.x, .21, b.z, 1);
   add(new THREE.SphereGeometry(.6, 8, 5), stoneM[v], b.x, .42, b.z, 1).scale.y = .45; });
 const CH_SCALE = 1.2, REST_SCALE = .8;   // stone size factors; 1.2 still fits inside a cell on both tables
-const stoneMC = [null, std({ color: 0x2b2208, roughness: .25, flatShading: true, emissive: 0x8a6400, emissiveIntensity: .6 }), std({ color: 0xfff0b8, roughness: .4, flatShading: true, emissive: 0xb08410, emissiveIntensity: .55 })];   // Champion Chain stones glow gold
 const heldStone = new THREE.Mesh(stoneG, stoneM[1]); heldStone.scale.set(1, .45, 1); heldStone.visible = false; scene.add(heldStone);
 const ring = new THREE.Mesh(new THREE.RingGeometry(.3, .4, 24), new THREE.MeshBasicMaterial({ color: 0xe43b44, transparent: true, opacity: 0, depthWrite: false, side: THREE.DoubleSide })); ring.rotation.x = -Math.PI / 2; scene.add(ring);
 let handBusy = false, ringT = -1e9, lean = REST_LEAN; const ringAt = new THREE.Vector3(), H = { on: false }, D = { on: false, hit: false }, ease = x => x * x * (3 - 2 * x), clamp01 = x => Math.max(0, Math.min(1, x));
@@ -915,7 +914,7 @@ function frame3d(t) {
     for (let i = 0; i < stones.length; i++) { const m = stones[i], v = ghost.size && ghost.has(i) ? ghost.get(i) : cells[i], u = m.userData;
       const c = !!(v && ch && ch[i] && !(ghost.size && ghost.has(i)));
       if (v !== u.v) { u.v = v; u.t0 = t - 1e4; }
-      if (v && (v !== u.mv || c !== u.c)) { u.mv = v; u.c = c; m.material = (c ? stoneMC : stoneM)[v]; }
+      if (v && v !== u.mv) { u.mv = v; m.material = stoneM[v]; }
       m.visible = !!v; if (!v) continue;
       const k = Math.min(1, (t - u.t0) / 260), s = c ? CH_SCALE : REST_SCALE;   // Champion Chain stones (both colours) are bigger, every other stone smaller
       const bz = Math.max(0, 1 - (t - u.t0 - 260) / 200); m.position.y = .225 + .16 * SK * s + (1 - k) * (1 - k) * .9 + Math.sin(bz * Math.PI) * .07; m.scale.set(s * SK, .45 * s * SK, s * SK); } }
@@ -1280,7 +1279,7 @@ let selSize = 3;   // the board size chosen in the waiver menu
 const HOWTO = [
   "<b>GoToe.</b> Black goes first and you alternate, one stone per turn. The table is 9x9 (3x3 sections) or 16x16 (4x4 sections, HARD). Where your stone sits inside its section decides which section your opponent must play in next. If that section is full or has no legal move for them, they may play anywhere. After a pass the next player may play anywhere.",
   "<b>Go captures, live.</b> Stones joined up, down, left or right form a group; its liberties are the empty points next to it. The moment a group has no liberty it is removed and its stones are prisoners (1 point each) for the side that surrounded it. Suicide is illegal. Ko is positional superko: no move may recreate any earlier board position.",
-  "<b>Champion Chain.</b> Your uniquely longest chain (strictly longer than all your other chains; a tie gives none) is your Champion Chain. It cannot be captured by the zero-liberty rule, even with no liberties, and each of its stones scores 2. Champion status moves when another chain becomes strictly longer. Champion stones glow gold.",
+  "<b>Champion Chain.</b> Your uniquely longest chain (strictly longer than all your other chains; a tie gives none) is your Champion Chain. It cannot be captured by the zero-liberty rule, even with no liberties, and each of its stones scores 2. Champion status moves when another chain becomes strictly longer. Champion stones are drawn the biggest.",
   "<b>The bell is the pass button.</b> Ring it on your turn to pass. After a pass the other side may play on or pass too; two passes in a row end the game. Groups with no liberty that are not a Champion Chain are then dead: they come off the board and count as prisoners for the other side.",
   "<b>Score</b> = Champion stones x 2 + other living stones + prisoners. Empty points score nothing. White gets 7 komi. The higher score wins; equal is a draw. Each board size has its own leaderboard."];
 const SIZE_NOTE = { 3: "STANDARD: 9x9 points (3x3 sections).", 4: "HARD: 16x16 points (4x4 sections), a bigger fight and its own leaderboard." };
