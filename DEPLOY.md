@@ -40,13 +40,21 @@ Finished games are sent to a Supabase Edge Function called `submit-score`. It re
 itself and saves it. Without it the game shows "cannot reach the server" when a game ends.
 1. Supabase -> **Edge Functions** -> **Deploy a new function** -> **Via Editor**.
 2. Name it exactly `submit-score`. Paste the whole of `supabase/functions/submit-score/index.ts` over the sample code. **Deploy**.
-   **Redeploy this function every time `index.ts` changes.** It replays the whole game: stones, the bell (-3: resolves the board by liberties and counts),
-   the stay-ahead rule (Black must be strictly ahead at every bell or the game ends), the confirm step (-2 = end right after the bell; a stone instead =
-   continue), stalemate table clears, and the score (connected stones + prisoners, no ceiling). It accepts up to 20000 moves per game.
+   **Redeploy this function every time `index.ts` changes.** It replays the whole game under the GoToe rulebook v4.0 for both board sizes:
+   forced sections, live Go captures, Champion Chains (immune, worth double), positional superko, the bell as a pass (two passes end the game),
+   dead-stone removal and the final score (Champion x 2 + other stones + prisoners, + 7 komi for White). It accepts up to 20000 moves per game.
    If an old copy is still deployed, finished games will be rejected as invalid.
 3. Open the function's **Settings** (or Details) and turn **Verify JWT** OFF, then save. (The function checks the player's
    token itself; the gateway check blocks the browser's preflight request.)
    With the CLI instead: `supabase functions deploy submit-score --no-verify-jwt`.
+
+## 3c. Leaderboard tables for the new rules (needed once)
+The rules changed (Champion Chains, passing instead of the bell score check), so old games can no longer be replayed. The game now saves to NEW tables,
+one leaderboard per board size (3x3 and 4x4 HARD). Your old data is left alone but is no longer used.
+1. Supabase -> **SQL Editor** -> **New query** -> paste all of `supabase/gotoe_leaderboard.sql` -> **Run** (once).
+2. **Redeploy `submit-score`** (step 3b) with the new `index.ts`. It reads the player's name from `get_my_profile` (already in your project).
+3. Replace `public/index.html` on GitHub (step 5).
+Until steps 1 and 2 are done both tables still play and keep a leaderboard on the device, but finished games cannot be saved online.
 
 ## 4. (removed) Google consent screen
 Not needed any more.

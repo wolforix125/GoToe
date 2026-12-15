@@ -59,7 +59,7 @@ details{font-size:8px;line-height:1.9;color:var(--dim)} summary{cursor:pointer;c
 #intro{position:absolute;inset:0;z-index:7;background:#000;display:flex;flex-direction:column;align-items:center;justify-content:center;gap:26px;text-align:center;padding:24px;transition:opacity 2.4s}
 #intro.gone{opacity:0;pointer-events:none}
 #snow{position:absolute;inset:0;opacity:.13;pointer-events:none}
-#introH{position:relative;font-size:clamp(16px,3.6vw,30px);color:var(--red);letter-spacing:.12em;text-shadow:3px 0 rgba(0,255,255,.5),-3px 0 rgba(255,0,0,.8);animation:glitch 2.6s steps(1) infinite,flick 3s steps(1) infinite}
+#introH{position:relative;margin-bottom:6px;font-size:clamp(16px,3.6vw,30px);color:var(--red);letter-spacing:.12em;text-shadow:3px 0 rgba(0,255,255,.5),-3px 0 rgba(255,0,0,.8);animation:glitch 2.6s steps(1) infinite,flick 3s steps(1) infinite}
 #introT{position:relative;min-height:3em;color:var(--bone);font-size:10px;letter-spacing:.2em}
 #enter{position:relative;font-size:10px;padding:12px 18px;animation:flick 2s steps(1) infinite}
 #over.win.show{background:radial-gradient(circle,rgba(255,200,80,.2),rgba(5,0,2,.65));animation:none}
@@ -67,10 +67,11 @@ details{font-size:8px;line-height:1.9;color:var(--dim)} summary{cursor:pointer;c
 @keyframes glow{50%{text-shadow:0 0 26px #ffd86b,0 0 70px #ffb83a;transform:scale(1.06)}}
 #over.lose.show{background:radial-gradient(circle,rgba(120,0,10,.35),rgba(0,0,0,.93));animation:none}
 #over.lose #overTitle{font-size:clamp(28px,6vw,52px);animation:glitch .45s steps(1) infinite}
+#over.lose.wake.show{background:radial-gradient(circle,rgba(40,0,6,.2),rgba(0,0,0,.72))}
 #stage.lose canvas{filter:saturate(1.7) contrast(1.25) brightness(.9)}
 #stage.win canvas{filter:brightness(1.18) sepia(.35) saturate(1.2)}
 #stage.grab canvas{filter:brightness(0);transition:filter .1s}
-h1,#introH,#introT,#overTitle,#overSub{display:none}
+h1,#introT{display:none}
 .side{display:none}
 body{height:100dvh}
 #stage{min-height:100dvh}
@@ -94,7 +95,7 @@ body{height:100dvh}
 .lbbox h3{margin:0 0 8px;font:inherit;font-size:10px;color:var(--red);font-weight:normal;letter-spacing:.08em;line-height:1.8}
 .lbbox table{font-size:8px} .lbbox th,.lbbox td{padding:4px 3px} .lbbox th:nth-child(2),.lbbox td:nth-child(2){text-align:left} .lbbox tr.me td{color:var(--grn)}
 .lbbox .empty{color:var(--dim);font-size:8px}
-#reloadNote{color:var(--dim);font-size:8px;line-height:2;max-width:320px}
+
 #netTag{max-width:130px;overflow:hidden;text-overflow:ellipsis;white-space:nowrap;color:var(--dim);font-size:8px;text-shadow:1px 1px 0 #000}
 #netTag.flag::after{content:" *";color:var(--red)}
 #netToast{position:absolute;top:50px;right:12px;z-index:9;display:none;max-width:min(300px,86vw);font-size:8px;line-height:2;color:var(--bone);background:rgba(10,6,8,.92);border:3px solid #6b5236;box-shadow:0 0 0 2px #000;padding:7px 10px;text-align:left}
@@ -124,14 +125,25 @@ body{height:100dvh}
 #finalBox{text-align:center;font-size:8px} #finalBox h3{text-align:center} #finalBox td,#finalBox th{text-align:center!important}
 #finalBox .total td{color:var(--grn)}
 #bellAsk .lbbox,#bellWarn .lbbox{text-align:center}
+#introSub{position:relative;color:var(--dim);font-size:8px;letter-spacing:.3em;animation:flick 4s steps(1) infinite}
+#blackout{position:absolute;inset:0;background:#000;opacity:0;pointer-events:none;z-index:10;transition:opacity 1.4s}
+#blackout.on{opacity:1}
+#lids{position:absolute;inset:0;z-index:10;pointer-events:none;display:none}
+#lids i{position:absolute;left:-5%;width:110%;height:50%;background:#000;transition:transform 1.5s cubic-bezier(.5,0,.2,1);box-shadow:0 0 60px 30px #000}
+#lids i:first-child{top:0;transform:translateY(0)} #lids i:last-child{bottom:0;transform:translateY(0)}
+#lids.open i:first-child{transform:translateY(-110%)} #lids.open i:last-child{transform:translateY(110%)}
+#lids.half i:first-child{transform:translateY(-38%);transition-duration:.9s} #lids.half i:last-child{transform:translateY(38%);transition-duration:.9s}
+#lids.fast i{transition-duration:.18s}
+#stage.woozy canvas{filter:blur(2.5px) brightness(.8);transition:filter 1.8s}
+#getUp{font-size:10px;padding:12px 18px;animation:flick 2s steps(1) infinite}
 </style>
 <script src="https://cdnjs.cloudflare.com/ajax/libs/three.js/r128/three.min.js"></script>
 <script src="https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2.45.4/dist/umd/supabase.js"></script>
 </head>
 <body>
 <div id="stage"><h1>ULTIMATE GO-TOE</h1><div id="flash"></div>
-  <div id="hud"></div>
-  <div id="intro"><canvas id="snow"></canvas><div id="introH">ULTIMATE GO-TOE</div><div id="introT"></div><button class="ctl" id="enter">ENTER THE ROOM</button></div>
+  <div id="hud"></div><div id="blackout"></div><div id="lids"><i></i><i></i></div>
+  <div id="intro"><canvas id="snow"></canvas><div id="introH">ULTIMATE GO-TOE</div><div id="introSub">THE TABLE IS WAITING</div><div id="introT"></div><button class="ctl" id="enter">ENTER THE ROOM</button></div>
   <div id="waiver"><div class="wvhead">THE WAIVER</div><div class="ink">I, the undersigned, agree to remain at the table until the bell is rung. The dealer keeps all stones. Sign below.</div><div class="sigrow"><span>X</span><input id="sigName" maxlength="14" autocomplete="off" spellcheck="false" placeholder="type your name"><i id="seal"></i></div><button class="ctl" id="signBtn">SIGN</button>
     <div class="wvmenu" id="wvMenu"><div class="wvwho">PLAYING AS: <span id="netTag"></span></div>
       <div class="wvgrid"><button class="ctl" id="acctBtn">SIGN IN</button><button class="ctl" id="lbBtn">LEADERBOARD</button><button class="ctl" id="howBtn">HOW TO PLAY</button><button class="ctl" id="soundBtn">SOUND: ON</button></div><button class="ctl" id="sizeBtn" style="margin-top:8px">BOARD: 3x3</button><div class="wvwho" id="sizeNote" style="margin:8px 0 0;font-size:7px;line-height:1.8"></div></div></div><div id="story"></div>
@@ -142,7 +154,7 @@ body{height:100dvh}
   <div id="over"><div id="overTitle"></div><div id="overSub"></div><div id="finalBox" class="lbbox"></div>
     <div id="submitStatus"></div>
     <div id="lb" class="lbbox"></div>
-    <div class="row"><div id="reloadNote">The table does not reset. Reload the page to sit down again.</div><button class="ctl" id="look">Look at the board</button></div></div>
+    <div class="row"><button class="ctl" id="getUp">GET UP</button></div></div>
 </div>
 <div class="side">
   <div class="panel dealer"><b>THE DEALER</b><div id="say"></div></div>
@@ -546,9 +558,10 @@ add(new THREE.SphereGeometry(.42, 8, 6), bone, -6.3, .5, 5.8, 1); add(bx(.4, .2,
 [-.15, .15].forEach(dx => add(bx(.14, .14, .1), blk, -6.3 + dx, .55, 6.17));
 const wt = add(new THREE.TorusGeometry(.3, .05, 6, 12), gold, -6.2, .1, 1.6); wt.rotation.x = Math.PI / 2; add(new THREE.CylinderGeometry(.27, .27, .03, 12), bone, -6.2, .09, 1.6);   // pocket watch
 [[3.8, -4.25, .4], [4.4, -4.15, 1]].forEach(([x, z, r]) => { const d = add(bx(.32, .32, .32), bone, x, .21, z, 1); d.rotation.y = r; });   // bone dice
-add(bx(6.4, .4, 7.4), dm, 0, -4.6, -10.3, 1);   // the dealer's chair
-[[-2.8, -13.6], [2.8, -13.6], [-2.8, -7], [2.8, -7]].forEach(([x, z]) => add(bx(.5, 1.7, .5), dm, x, -5.65, z, 1));
-add(bx(5.8, 7.6, .5), dm, 0, -.6, -14.2, 1); add(bx(6.4, .6, .7), dm, 0, 3.4, -14.2, 1); [-3, 3].forEach(x => add(new THREE.SphereGeometry(.4, 8, 6), gold, x, 3.9, -14.2));
+const chairG = new THREE.Group(); scene.add(chairG); const addC = (...a) => { const m = add(...a); chairG.add(m); return m; };   // the dealer's chair, in a group so he can push it back when he stands
+addC(bx(6.4, .4, 7.4), dm, 0, -4.6, -10.3, 1);
+[[-2.8, -13.6], [2.8, -13.6], [-2.8, -7], [2.8, -7]].forEach(([x, z]) => addC(bx(.5, 1.7, .5), dm, x, -5.65, z, 1));
+addC(bx(5.8, 7.6, .5), dm, 0, -.6, -14.2, 1); addC(bx(6.4, .6, .7), dm, 0, 3.4, -14.2, 1); [-3, 3].forEach(x => addC(new THREE.SphereGeometry(.4, 8, 6), gold, x, 3.9, -14.2));
 
 const floor = new THREE.Mesh(new THREE.PlaneGeometry(80, 80), std({ map: wood("#1a0f08", "#050201"), roughness: .9 })); floor.rotation.x = -Math.PI / 2; floor.position.y = -6.5; floor.receiveShadow = true; scene.add(floor);
 const blot = new THREE.Mesh(new THREE.BoxGeometry(12.4, .05, 11.4), std({ color: 0x1b2a1e, roughness: .95 })); blot.position.set(0, .025, 1.2); blot.receiveShadow = true; scene.add(blot);
@@ -596,6 +609,8 @@ const mantle = new THREE.Mesh(new THREE.CylinderGeometry(.8, 1.95, .9, 8), hatM)
 const neck = new THREE.Mesh(new THREE.CylinderGeometry(.35, .45, .7, 8), dark); neck.position.y = 4.15; body.add(neck);
 [-1, 1].forEach(sg => { const sh = new THREE.Mesh(new THREE.SphereGeometry(.5, 8, 6), hatM); sh.position.set(sg * SHO.x, SHO.y, 0); body.add(sh); });   // the shoulder sockets the arms hang from
 const lap = new THREE.Mesh(new THREE.BoxGeometry(3.4, .9, 3), dark); lap.position.set(0, .45, 1.4); dealer3.add(lap);
+const robeG = new THREE.CylinderGeometry(1.4, 2.1, 1, 10, 1, true); robeG.translate(0, -.5, 0);
+const robe = new THREE.Mesh(robeG, std({ color: 0x07040a, roughness: .95, flatShading: true, side: THREE.DoubleSide })); robe.scale.z = .75; robe.position.y = .25; robe.visible = false; dealer3.add(robe);   // his long robe, only when he stands
 const head = new THREE.Group(); head.position.y = 5.0; body.add(head);
 head.add(new THREE.Mesh(new THREE.SphereGeometry(.8, 8, 6), dark));
 const brim = new THREE.Mesh(new THREE.CylinderGeometry(1.55, 1.55, .08, 8), hatM); brim.position.y = .62; head.add(brim);
@@ -678,7 +693,7 @@ const BOWL = [null, new THREE.Vector3(6.5, .62, -3), new THREE.Vector3(-6.5, .62
 const CH_SCALE = 1.2, REST_SCALE = .8;   // stone size factors; 1.2 still fits inside a cell on both tables
 const heldStone = new THREE.Mesh(stoneG, stoneM[1]); heldStone.scale.set(1, .45, 1); heldStone.visible = false; scene.add(heldStone);
 const ring = new THREE.Mesh(new THREE.RingGeometry(.3, .4, 24), new THREE.MeshBasicMaterial({ color: 0xe43b44, transparent: true, opacity: 0, depthWrite: false, side: THREE.DoubleSide })); ring.rotation.x = -Math.PI / 2; scene.add(ring);
-let handBusy = false, ringT = -1e9, lean = REST_LEAN; const ringAt = new THREE.Vector3(), H = { on: false }, D = { on: false, hit: false }, ease = x => x * x * (3 - 2 * x), clamp01 = x => Math.max(0, Math.min(1, x));
+let jolt = 0, handBusy = false, ringT = -1e9, lean = REST_LEAN; const ringAt = new THREE.Vector3(), H = { on: false }, D = { on: false, hit: false, e: 0, ph: 0, walk: 0, lean: .3, headY: 0, look: 0 }, ease = x => x * x * (3 - 2 * x), clamp01 = x => Math.max(0, Math.min(1, x));
 const tmpV = new THREE.Vector3(), surfY = (x, z) => Math.abs(x) < 5.1 && z > -3.9 && z < 6.3 ? .225 : .05, rYaw = h => -h.s * .12, restW = h => new THREE.Vector3(h.rest.x, h.restY == null ? .6 : h.restY, h.rest.z);
 const pinch = (h, scl, tilt, yaw) => new THREE.Vector3(-.3 * h.s, -.34, 1.25).multiplyScalar(scl).applyEuler(new THREE.Euler(tilt, yaw, 0, "YXZ"));   // where the stone sits between thumb and finger
 function setCurl(f, c) { const j = f.userData.joints; j[0].rotation.x = c * .55; j[1].rotation.x = c * 1.05; if (j[2]) j[2].rotation.x = c * .75; }
@@ -756,22 +771,44 @@ function animateCaptures(before, after, firstVictim) {   // resolves when every 
     ghost.clear();
   })();
 }
+
+/* ---------- The death: the dealer stands, shoves his chair back, walks round the table in the dark and kills you ---------- */
+const WK = { on: false, k: 1 };   // you, waking on the floor: k goes 0 (lying) -> 1 (back in your seat)
+const LP = new THREE.CatmullRomCurve3([[0, -9.4], [8.9, -8.8], [9.8, 1.5], [8.6, 9], [2.4, 9.9], [.3, 9.1]].map(([x, z]) => new THREE.Vector3(x, 0, z)), false, "catmullrom", .5), LEN = LP.getLength();
+function loseDirector(t) {
+  const e = t - D.t0; D.e = e; const su = ease(clamp01((e - 900) / 1800)), w = clamp01((e - 3200) / 5000), wl = e > 3200 && e < 8200 ? 1 : 0;
+  D.walk += (wl - D.walk) * .1; D.look = ease(clamp01((e - 2000) / 1400)) * (.8 + .15 * ease(clamp01((e - 7600) / 1400)));   // your eyes follow him up and around the table
+  if (!D.stand && e > 900) { D.stand = true; creak(1500); thud(true); }
+  chairG.position.z = -2.3 * su; chairG.rotation.y = .14 * su; lap.visible = su < .35; robe.visible = su > .02;
+  const prevPh = D.ph; D.ph = w * LEN / 2.6; if (wl && Math.floor(D.ph) > Math.floor(prevPh)) { thud(true); jolt += .3; }
+  const pt = LP.getPointAt(w), tg = LP.getTangentAt(Math.min(.995, w)), bob = wl ? Math.abs(Math.sin(D.ph * Math.PI)) * .3 : 0;
+  dealer3.position.x = pt.x; dealer3.position.z = pt.z + (w === 0 ? 0 : 0); dealer3.position.y = -4.4 + 3.4 * su + bob; dealer3.scale.setScalar(DS);
+  const cam3 = new THREE.Vector3(mouse.x * .9, 0, 12.5), want = w < .02 ? 0 : w > .965 ? Math.atan2(cam3.x - pt.x, cam3.z - pt.z) : Math.atan2(tg.x, tg.z);
+  dealer3.rotation.y += (angTo(dealer3.rotation.y, want) - dealer3.rotation.y) * .07;
+  robe.scale.y = Math.max(.01, (dealer3.position.y + 6.5) / DS); robe.rotation.z = Math.sin(D.ph * Math.PI) * .05 * D.walk;
+  const toCam = Math.atan2(cam3.x - pt.x, cam3.z - pt.z); D.headY = Math.max(-1.1, Math.min(1.1, angTo(0, toCam - dealer3.rotation.y)));
+  D.lean = e < 2800 ? REST_LEAN + .32 * su : e < 8200 ? .08 : .08 + .3 * ease(clamp01((e - 8200) / 1000));
+}
 function handFrame(t) {
   const rk = (t - ringT) / 700; ring.material.opacity = rk < 1 ? .8 * (1 - rk) : 0; if (rk < 1) { ring.position.set(ringAt.x, .245, ringAt.z); ring.scale.setScalar(1 + rk * 4); }
   body.rotation.x = lean; dealer3.updateMatrixWorld(true);
   const SH = [1, -1].map(s => body.localToWorld(new THREE.Vector3(s * SHO.x, SHO.y, 0))), hs = HS();
-  let leanT = REST_LEAN + Math.sin(t * .0006) * .015; heldStone.visible = false; heldStone.scale.set(SK, .45 * SK, SK);
+  let leanT = D.on ? D.lean : REST_LEAN + Math.sin(t * .0006) * .015; heldStone.visible = false; heldStone.scale.set(SK, .45 * SK, SK);
   hands.forEach((h, i) => {
     const S = SH[i];
-    if (D.on) {   // the death: both hands rise with spread claws, then lunge at the screen and close
-      const e = t - D.t0; camera.getWorldDirection(camDir); leanT = .5;
-      const C = camera.position.clone().addScaledVector(camDir, 2.3); C.x += h.s * .8; const M = new THREE.Vector3(h.s * 2.4, 4.6, -2.5);
-      let W, scl = hs, curl = -.2, spread = .55, tilt = .3;
-      if (e < 1100) { const u = ease(e / 1100); W = h.rest.clone().lerp(M, u); W.y += Math.sin(Math.PI * u) * 1.2; scl = hs * (1 + .25 * u); }
-      else { const a = Math.pow(clamp01((e - 1100) / 650), 3); W = M.clone().lerp(C, a); scl = hs * (1.25 + 1.1 * a); spread = .55 + .2 * a; tilt = .3 - .3 * a; }
-      if (e > 1700) curl = -.2 + 1.7 * clamp01((e - 1700) / 120);
+    if (D.on && D.e > 2800) {   // the death: his hands let go of the desk, swing at his sides as he walks, then rise and close on your throat
+      const e = D.e; camera.getWorldDirection(camDir); const sw = Math.sin(D.ph * Math.PI + i * Math.PI) * .5 * D.walk;
+      const hang = body.localToWorld(new THREE.Vector3(h.s * 1.95, .2, .55 + sw)), hu = ease(clamp01((e - 2800) / 500));
+      let W = restW(h).lerp(hang, hu), scl = hs, curl = .3 + .1 * (1 - hu), spread = .15, tilt = .06 + 1.2 * hu;
+      if (e > 8200) {
+        const C = camera.position.clone().addScaledVector(camDir, 2.3); C.x += h.s * .8; const M = camera.position.clone().addScaledVector(camDir, 4.4); M.x += h.s * 2.3; M.y -= .2;
+        const u1 = ease(clamp01((e - 8200) / 750)), a2 = Math.pow(clamp01((e - 8950) / 450), 3);
+        W = hang.clone().lerp(M, u1); W.y += Math.sin(Math.PI * u1) * .8; if (a2 > 0) W.lerp(C, a2);
+        scl = hs * (1 + .25 * u1 + .9 * a2); curl = -.2; spread = .55 + .2 * a2; tilt = 1.26 - 1.2 * u1;
+        if (e > 9350) curl = -.2 + 1.7 * clamp01((e - 9350) / 120);
+      }
       pose(h, W, Math.atan2(W.x - S.x, W.z - S.z), tilt, curl, 0, spread, scl, S, t);
-      if (i === 0 && !D.hit && e > 1750) { D.hit = true; stage.classList.add("grab"); stage.classList.remove("shake"); void stage.offsetWidth; stage.classList.add("shake"); thud(true); sting(false); }
+      if (i === 0 && !D.hit && e > 9400) { D.hit = true; stage.classList.remove("shake"); void stage.offsetWidth; stage.classList.add("shake"); thud(true); setTimeout(() => thud(true), 140); setTimeout(() => thud(true), 330); sting(false); }
       return;
     }
     if (!(H.on && H.h === h)) {   // resting: fingertips are planted on the desk, so the hand sits on its fingers instead of digging through the wood
@@ -817,10 +854,10 @@ const doorM = std({ map: wood("#2b1a10", "#0c0603"), roughness: .7, emissive: 0x
 const doorG = new THREE.Group(); doorG.position.set(-1.1, -.2, -17.8); hall.add(doorG); hb(2.2, 4.3, .16, doorM, 1.1, 0, 0, doorG);
 const knob = new THREE.Mesh(new THREE.SphereGeometry(.13, 8, 6), gold); knob.position.set(1.8, -.1, .2); doorG.add(knob); item("door", doorG);
 const swMat = std({ color: 0x8a8070, roughness: .5, emissive: 0xff7a1a, emissiveIntensity: 0 }), swG = new THREE.Group(); swG.position.set(2.8, -.3, -1); hall.add(swG);
-hb(.12, .7, .45, swMat, 0, 0, 0, swG); hb(.2, .08, .08, blk, -.08, .1, 0, swG).rotation.z = .5; item("sw", swG);
+hb(.12, .7, .45, swMat, 0, 0, 0, swG); item("sw", swG);
 const paperMat = std({ color: 0xd8c9a0, roughness: .95, emissive: 0xffeeaa, emissiveIntensity: 0 });
 hb(1.8, .12, 1.2, hallWood, -2.1, -1.55, -5.5); [[-2.9, -6], [-1.3, -6], [-2.9, -5], [-1.3, -5]].forEach(([x, z]) => hb(.12, .9, .12, hallSlat, x, -2, z));
-item("paper", hb(.8, .03, 1, paperMat, -2.1, -1.47, -5.5)); const pen = new THREE.Mesh(new THREE.CylinderGeometry(.03, .03, .5, 5), blk); pen.rotation.z = Math.PI / 2; pen.position.set(-1.6, -1.44, -5.2); hall.add(pen);
+const paperMesh = item("paper", hb(.8, .03, 1, paperMat, -2.1, -1.47, -5.5)); const pen = new THREE.Mesh(new THREE.CylinderGeometry(.03, .03, .5, 5), blk); pen.rotation.z = Math.PI / 2; pen.position.set(-1.6, -1.44, -5.2); hall.add(pen);
 const keyMat = std({ color: 0xc8a24a, metalness: .8, roughness: .3, emissive: 0xffc040, emissiveIntensity: 0 }), keyG = new THREE.Group(); keyG.position.set(.7, -2.38, -3.2); keyG.rotation.y = .6; keyG.scale.setScalar(1.6); hall.add(keyG);
 hb(.7, .05, .1, keyMat, 0, 0, 0, keyG); hb(.12, .05, .2, keyMat, .22, 0, .1, keyG); hb(.1, .05, .14, keyMat, .1, 0, .1, keyG);
 const kr = new THREE.Mesh(new THREE.TorusGeometry(.14, .04, 5, 8), keyMat); kr.rotation.x = Math.PI / 2; kr.position.x = -.42; keyG.add(kr); item("key", keyG);
@@ -832,23 +869,121 @@ const orange = new THREE.PointLight(0xff8a30, 0, 14, 1); orange.position.set(0, 
 const glow = new THREE.Mesh(new THREE.PlaneGeometry(6, 5), new THREE.MeshBasicMaterial({ color: 0xff8a3c })); glow.position.set(0, 0, -19.6); hall.add(glow);
 const eyesH = []; [1.5, -11].forEach(z => { hb(.08, 1.7, 1.2, gold, -2.84, .3, z); hb(.06, 1.5, 1, blk, -2.82, .3, z);
   [-.2, .2].forEach(dz => { const e = hb(.04, .07, .12, new THREE.MeshBasicMaterial({ color: 0xff2a1a, fog: false }), -2.79, .5, z + dz); e.visible = false; eyesH.push(e); }); });
-const ST = { light: false, key: false, signed: false, busy: false, lt0: 0 };
+const ST = { light: false, key: false, signed: false, busy: true, lt0: 0, ready: false };
 const narr = (s, hold = 2400) => new Promise(res => { clearInterval(narrT); const el = $("story"); el.style.opacity = 1; el.textContent = ""; let n = 0;
   narrT = setInterval(() => { el.textContent = s.slice(0, ++n); if (n >= s.length) { clearInterval(narrT); setTimeout(() => { if (el.textContent === s) el.style.opacity = 0; res(); }, hold); } }, 42); });
+/* The player's body: a rig the camera follows. x/z walk the hall, y is eye height, yaw/pitch/roll are where you look. */
+const HR = { x: 0, y: .3, z: 7, yaw: 0, pitch: 0, roll: 0, w: 0 };
+let walkPh = 0;
+const hAnim = (ms, f, e = ease) => new Promise(res => { const t0 = performance.now(); (function k() { const u = clamp01((performance.now() - t0) / ms); f(e(u), u); u < 1 ? requestAnimationFrame(k) : res(); })(); });
+const angTo = (a, b) => a + ((((b - a + Math.PI) % (2 * Math.PI)) + 2 * Math.PI) % (2 * Math.PI) - Math.PI);
+const yawAt = (px, pz, fx = HR.x, fz = HR.z) => Math.atan2(-(px - fx), -(pz - fz));
+function footstep() {
+  if (muted) return;
+  try { actx = actx || new (window.AudioContext || window.webkitAudioContext)(); const t = actx.currentTime;
+    [[95, 45, "sine", .2, .16], [230, 120, "triangle", .06, .09]].forEach(([a, b, ty, v, d]) => { const o = actx.createOscillator(), g = actx.createGain(); o.type = ty;
+      o.frequency.setValueAtTime(a * (.9 + Math.random() * .2), t); o.frequency.exponentialRampToValueAtTime(b, t + d); g.gain.setValueAtTime(v, t); g.gain.exponentialRampToValueAtTime(.001, t + d + .08);
+      o.connect(g); g.connect(actx.destination); o.start(t); o.stop(t + d + .1); }); } catch (e) {}
+}
+function click(hi) {
+  if (muted) return;
+  try { actx = actx || new (window.AudioContext || window.webkitAudioContext)(); const t = actx.currentTime, o = actx.createOscillator(), g = actx.createGain(); o.type = "square";
+    o.frequency.setValueAtTime(hi ? 1800 : 900, t); o.frequency.exponentialRampToValueAtTime(200, t + .05); g.gain.setValueAtTime(.12, t); g.gain.exponentialRampToValueAtTime(.001, t + .07); o.connect(g); g.connect(actx.destination); o.start(t); o.stop(t + .08); } catch (e) {}
+}
+function creak(ms) {
+  if (muted) return;
+  try { actx = actx || new (window.AudioContext || window.webkitAudioContext)(); const t = actx.currentTime, o = actx.createOscillator(), g = actx.createGain(), f = actx.createBiquadFilter(); o.type = "sawtooth";
+    o.frequency.setValueAtTime(70, t); o.frequency.linearRampToValueAtTime(150, t + ms / 1000 * .6); o.frequency.linearRampToValueAtTime(60, t + ms / 1000); f.type = "bandpass"; f.frequency.value = 260; f.Q.value = 6;
+    g.gain.setValueAtTime(0, t); g.gain.linearRampToValueAtTime(.12, t + .3); g.gain.linearRampToValueAtTime(0, t + ms / 1000); o.connect(f); f.connect(g); g.connect(actx.destination); o.start(t); o.stop(t + ms / 1000 + .1); } catch (e) {}
+}
+async function walk(x, z, face, pitch = 0) {   // steps with a head bob; a footstep lands on every bob, and he always finishes mid-stride-less (on a whole step)
+  const x0 = HR.x, z0 = HR.z, y0 = HR.yaw, p0 = HR.pitch, d = Math.hypot(x - x0, z - z0), n = Math.max(1, Math.round(d / 1.25)), ph0 = walkPh, yE = angTo(y0, face === undefined ? yawAt(x, z) : face);
+  let last = 0; HR.w = 1;
+  await hAnim(Math.max(900, d * 470), e => { HR.x = x0 + (x - x0) * e; HR.z = z0 + (z - z0) * e; const t = ease(clamp01((e - .05) / .9)); HR.yaw = y0 + (yE - y0) * t; HR.pitch = p0 + (pitch - p0) * t;
+    walkPh = ph0 + e * n * Math.PI; const k = Math.floor(walkPh / Math.PI) - Math.floor(ph0 / Math.PI); if (k > last) { last = k; footstep(); } });
+  HR.w = 0; walkPh = Math.round(walkPh / Math.PI) * Math.PI;
+}
+const turnTo = (yaw, pitch, ms = 900) => { const y0 = HR.yaw, p0 = HR.pitch, yE = angTo(y0, yaw); return hAnim(ms, e => { HR.yaw = y0 + (yE - y0) * e; HR.pitch = p0 + (pitch - p0) * e; }); };
+const eyeTo = (y, ms = 900) => { const y0 = HR.y; return hAnim(ms, e => { HR.y = y0 + (y - y0) * e; }); };
+/* The player's own arm and hand, so you can see yourself reach */
+const PH = { on: false, tip: new THREE.Vector3(), carry: null, grip: 0 };
+const handSkin = std({ color: 0xb59a84, roughness: .7, flatShading: true, emissive: 0x2e180c, emissiveIntensity: .55 }), sleeveM = std({ color: 0x232a36, roughness: .9, flatShading: true, emissive: 0x06080c, emissiveIntensity: .6 });
+PH.G = new THREE.Group(); PH.G.rotation.order = "YXZ"; hall.add(PH.G);
+hb(.36, .1, .4, handSkin, 0, 0, 0, PH.G); hb(.3, .06, .2, handSkin, 0, .06, -.08, PH.G);
+PH.fing = [-.12, -.04, .04, .12].map((x, i) => { const p = new THREE.Group(); p.position.set(x, 0, .2); PH.G.add(p); hb(.06, .06, .3 - (i === 3 ? .05 : 0), handSkin, 0, 0, .15, p); return p; });
+PH.thumb = new THREE.Group(); PH.thumb.position.set(-.19, 0, .05); PH.thumb.rotation.y = -.5; PH.G.add(PH.thumb); hb(.07, .07, .24, handSkin, 0, 0, .12, PH.thumb);
+PH.up = new THREE.Mesh(new THREE.CylinderGeometry(.15, .17, 1, 7), sleeveM); PH.fore = new THREE.Mesh(new THREE.CylinderGeometry(.12, .15, 1, 7), sleeveM); hall.add(PH.up, PH.fore);
+const swLever = hb(.2, .08, .08, blk, -.08, .1, 0, swG); swLever.rotation.z = .5;
+const basis = () => ({ p: camera.position.clone().sub(new THREE.Vector3(HX, 0, 0)), f: new THREE.Vector3(0, 0, -1).applyQuaternion(camera.quaternion), r: new THREE.Vector3(1, 0, 0).applyQuaternion(camera.quaternion), u: new THREE.Vector3(0, 1, 0).applyQuaternion(camera.quaternion) });
+const restTip = () => { const b = basis(); return b.p.addScaledVector(b.r, .75).addScaledVector(b.u, -1.15).addScaledVector(b.f, .9); };
+const hAt = (v, ms = 750) => { if (!PH.on) { PH.on = true; PH.tip.copy(restTip()); } const a = PH.tip.clone(); return hAnim(ms, e => PH.tip.lerpVectors(a, v, e)); };
+const hView = (ms = 750) => { const b = basis(); return hAt(b.p.addScaledVector(b.f, 1.35).addScaledVector(b.u, -.18).addScaledVector(b.r, .12), ms); };
+const hGrip = (g, ms = 220) => { const a = PH.grip; return hAnim(ms, e => { PH.grip = a + (g - a) * e; }); };
+async function hHide(ms = 650) { await hAt(restTip(), ms); PH.on = false; }
+function handFrame2(t) {
+  const on = PH.on; PH.G.visible = PH.up.visible = PH.fore.visible = on; if (!on) return;
+  const b = basis(), S = b.p.clone().addScaledVector(b.r, 1.0).addScaledVector(b.u, -1.9).addScaledVector(b.f, -.3), dir = PH.tip.clone().sub(S).normalize();
+  PH.G.position.copy(PH.tip).addScaledVector(dir, -.5); PH.G.lookAt(PH.G.position.x + HX + dir.x, PH.G.position.y + dir.y, PH.G.position.z + dir.z);
+  PH.fing.forEach((p, i) => p.rotation.x = PH.grip * (1.05 + i * .08) + Math.sin(t * .002 + i) * .03 + .12); PH.thumb.rotation.x = PH.grip * .7 + .1;
+  const W = PH.G.position.clone().addScaledVector(dir, -.12), mid = S.clone().add(W).multiplyScalar(.5), E = mid.addScaledVector(b.r, .35).addScaledVector(b.u, -.45);
+  const seg = (m, A, B) => { const w = B.clone().sub(A), l = w.length(); m.position.copy(A).addScaledVector(w, .5); m.quaternion.setFromUnitVectors(Yax, w.normalize()); m.scale.set(1, l, 1); };
+  seg(PH.up, S, E); seg(PH.fore, E, W);
+  if (PH.carry) { const c = PH.carry; c.position.copy(PH.tip); if (c === keyG) c.position.y -= .06; else { c.position.addScaledVector(b.f, -.05); c.quaternion.setFromUnitVectors(Yax, b.p.clone().sub(c.position).normalize()); } }
+}
 function hallPick(e) {
   const r = renderer.domElement.getBoundingClientRect(); ndc.set(((e.clientX - r.left) / r.width) * 2 - 1, -((e.clientY - r.top) / r.height) * 2 + 1);
   mouse.x = ndc.x; mouse.y = ndc.y; ray.setFromCamera(ndc, camera); const h = ray.intersectObjects(hallItems, true)[0]; return h ? h.object.userData.id : null;
 }
 function hallAim(e) { renderer.domElement.style.cursor = hallPick(e) && !ST.busy ? "pointer" : "default"; }
-async function hallClick(e) {
-  const id = hallPick(e); if (!id || ST.busy) return;
-  if (id === "sw") { if (!ST.light) { ST.light = true; ST.lt0 = performance.now(); thud(true); narr("the light hums. it should not be on."); } else narr("it will not turn off."); }
-  else if (id === "key") { if (!ST.light) narr("something small, on the floor."); else if (!ST.key) { ST.key = true; keyG.visible = false; thud(false); narr("a key. still warm."); } }
-  else if (id === "paper") { if (!ST.light) narr("paper. it is too dark to read."); else if (!ST.signed) { ST.busy = true; narr("a waiver. only a line for your name.", 1200); await signWaiver(); ST.signed = true; ST.busy = false; narr(`you wrote "${playerName}". you do not remember reading it.`, 3000); } else narr("your name is already there."); }
+const nextId = () => !ST.light ? "sw" : !ST.key ? "key" : !ST.signed ? "paper" : "door";
+function hallClick(e) { const id = hallPick(e); if (id) hallAct(id); }
+document.addEventListener("keydown", e => { if (phase === "hall" && ST.ready && !ST.busy && (e.key === " " || e.key === "Enter") && $("waiver").style.display !== "block" && !/INPUT|BUTTON/.test((document.activeElement || {}).tagName || "")) { e.preventDefault(); hallAct(nextId()); } });
+async function hallAct(id) {
+  if (!id || ST.busy || !ST.ready) return;
+  if (id === "sw") { if (ST.light) { narr("it will not turn off."); return; } await doSwitch(); }
+  else if (id === "key") { if (!ST.light) narr("something small, on the floor."); else if (!ST.key) await doKey(); }
+  else if (id === "paper") { if (!ST.light) narr("paper. it is too dark to read."); else if (!ST.signed) await doWaiver(); else narr("your name is already there."); }
   else if (id === "door") { if (!ST.light) narr("a door. something glows underneath."); else if (!ST.key) narr("locked."); else if (!ST.signed) narr("not yet. someone is waiting for your name."); else openDoor(); }
 }
-async function openDoor() {
-  ST.busy = true; hallD = performance.now(); thud(true); narr("the door opens by itself.", 1400); await wait(5300);
+async function doSwitch() {   // walk to the wall, reach out in the dark, flip the switch
+  ST.busy = true; clearInterval(narrT); $("story").style.opacity = 0;
+  await walk(1.8, -.2, yawAt(2.8, -1, 1.8, -.2), -.12);
+  await hAt(new THREE.Vector3(2.62, -.28, -1), 800); await wait(250); await hGrip(.5, 150);
+  click(false); thud(true); hAnim(160, e => { swLever.rotation.z = .5 - e; swLever.position.y = .1 - .2 * e; });
+  await wait(140); ST.light = true; ST.lt0 = performance.now(); click(true); await hGrip(0, 200); await hHide(700);
+  narr("the light hums. it should not be on.", 2200); await wait(1900); ST.busy = false;
+}
+async function doKey() {   // turn away from the wall, cross to the floor, crouch and pick the key up
+  ST.busy = true; clearInterval(narrT); $("story").style.opacity = 0;
+  const kp = keyG.position, yw = yawAt(kp.x, kp.z, .9, -2.3);
+  await turnTo(yawAt(kp.x, kp.z), -.3, 800); await walk(.9, -2.3, yw, -.35);
+  await Promise.all([eyeTo(-1.0, 1000), turnTo(yw, -.95, 1000)]);
+  await hAt(new THREE.Vector3(kp.x, kp.y + .08, kp.z), 800); await hGrip(.9, 260); PH.carry = keyG; thud(false);
+  await Promise.all([hView(900), eyeTo(-.5, 900), turnTo(yw, -.1, 900)]);
+  narr("a key. still warm.", 1800); await wait(1500);
+  await hHide(600); PH.carry = null; keyG.visible = false; ST.key = true; await hGrip(0, 10);
+  await Promise.all([eyeTo(.3, 1000), turnTo(HR.yaw, 0, 1000)]); await wait(300); ST.busy = false;
+}
+async function doWaiver() {   // across the hall to the little table, lift the paper to your face, sign it, set it back
+  ST.busy = true; clearInterval(narrT); $("story").style.opacity = 0;
+  const pp = paperMesh.position, yw = yawAt(pp.x, pp.z, -.5, -4.5);
+  await walk(-.5, -4.5, yw, -.72);
+  await hAt(new THREE.Vector3(pp.x, pp.y + .1, pp.z), 800); await hGrip(.7, 220); PH.carry = paperMesh; thud(false);
+  await Promise.all([hView(1000), turnTo(yw, -.15, 1000)]);
+  narr("a waiver. only a line for your name.", 1200);
+  await wait(900); await signWaiver(); ST.signed = true;
+  PH.carry = null; paperMesh.quaternion.identity(); await Promise.all([hAt(new THREE.Vector3(pp.x, pp.y + .15, pp.z), 700), turnTo(yw, -.72, 700)]);
+  paperMesh.position.set(pp.x, -1.47, pp.z); thud(false); await hGrip(0, 200); await hHide(600);
+  await turnTo(HR.yaw, 0, 800); narr(`you wrote "${playerName}". you do not remember reading it.`, 3000); ST.busy = false;
+}
+async function openDoor() {   // the long walk down the hall, the door swings open on its own, and you go through
+  ST.busy = true; clearInterval(narrT); $("story").style.opacity = 0;
+  await walk(0, -13.6, 0, 0);
+  await wait(500); thud(true); narr("the door opens by itself.", 1400); creak(1700);
+  hAnim(1700, e => { doorG.rotation.y = -1.35 * e; orange.intensity = 1.8 * e; });
+  await wait(1800); HR.w = 1; const z0 = HR.z, ph0 = walkPh; let last = 0;
+  await hAnim(2600, e => { HR.z = z0 - 5.4 * e; walkPh = ph0 + e * 4 * Math.PI; const k = Math.floor(walkPh / Math.PI) - Math.floor(ph0 / Math.PI); if (k > last) { last = k; footstep(); } }, x => x);
+  HR.w = 0;
   const it = $("intro"); it.style.transition = "opacity 1.2s"; it.classList.remove("gone"); await wait(1500);
   phase = "room"; hall.visible = false; scene.fog = roomFog; it.style.transition = ""; renderer.domElement.style.cursor = "default";
   await enterRoom();
@@ -859,15 +994,31 @@ function hallFrame(t) {
   const f1 = lit && !dip ? 1.5 : lit ? .15 : 0, f2 = lit ? (Math.random() < .25 ? .05 : .5) : 0;
   b1.l.intensity = f1; b1.m.material.color.setHex(f1 > .5 ? 0xfff0c8 : 0x2a2418); b2.l.intensity = f2; b2.m.material.color.setHex(f2 > .3 ? 0xcaa070 : 0x1a1510);
   eyesH.forEach(e => e.visible = lit && dip === 1 && Math.random() < .7);
-  const hint = !ST.light ? swMat : !ST.key ? keyMat : !ST.signed ? paperMat : doorM;
-  [swMat, keyMat, paperMat, doorM].forEach(m => m.emissiveIntensity = m === hint && !ST.busy ? .35 + .35 * Math.sin(t * .006) : 0);
-  let cz = 7, bob = 0;
-  if (hallD) { const p = clamp01((t - hallD) / 5200); cz = 7 - 24.9 * ease(clamp01((p - .12) / .88)); doorG.rotation.y = -1.35 * ease(clamp01(p / .35)); orange.intensity = 1.8 * clamp01(p * 3); bob = p > .12 ? Math.sin(t * .012) * .05 : 0; }
-  camera.position.set(HX + mouse.x * .5, .3 + bob + mouse.y * .25, cz); camera.lookAt(HX + mouse.x * 1.6, -.1 + mouse.y * .8 + bob, cz - 10);
+  const hint = !ST.ready || ST.busy ? null : !ST.light ? swMat : !ST.key ? keyMat : !ST.signed ? paperMat : doorM;
+  [swMat, keyMat, paperMat, doorM].forEach(m => m.emissiveIntensity = m === hint ? .35 + .35 * Math.sin(t * .006) : 0);
+  const bob = Math.abs(Math.sin(walkPh)) * .075 * HR.w, sway = Math.sin(walkPh) * .04 * HR.w, br = Math.sin(t * .0017) * .012;
+  camera.position.set(HX + HR.x + Math.cos(HR.yaw) * sway, HR.y + bob + br, HR.z - Math.sin(HR.yaw) * sway);
+  camera.rotation.order = "YXZ"; camera.rotation.set(HR.pitch + mouse.y * .06 - bob * .5 + br * .6, HR.yaw - mouse.x * .1, HR.roll + sway * .15);
+  camera.updateMatrixWorld(true); handFrame2(t);
   renderer.render(scene, camera);
 }
 let hallDip = 0;
-$("enter").onclick = async () => { $("enter").style.display = "none"; startDrone(); $("intro").classList.add("gone"); await wait(1800); narr("it is dark in here. something hums on the wall.", 3200); };
+const lidsEl = $("lids");
+const lidsSet = c => { lidsEl.className = c; };
+async function wakeFloor(floor, rise, extra) {   // eyes flutter open on the floor; you push up and stand. Shared by the hallway opening and the death loop.
+  lidsEl.style.display = "block"; lidsSet(""); await wait(200); thump(); lidsSet("half"); await wait(1000); lidsSet("fast"); await wait(260); lidsSet(""); await wait(500); thump();
+  lidsSet("open"); if (extra) extra(); await rise(); await wait(500); lidsEl.style.display = "none";
+}
+$("enter").onclick = async () => {
+  $("enter").style.display = "none"; startDrone(); lidsEl.style.display = "block"; lidsSet(""); $("intro").classList.add("gone"); await wait(1400);
+  Object.assign(HR, { x: .4, y: -2.1, z: 7, yaw: .5, pitch: .25, roll: 1.4, w: 0 });
+  await wakeFloor(0, async () => {   // roll off your side, get up on your hands, stand
+    await Promise.all([hAnim(1500, e => { HR.roll = 1.4 * (1 - e); HR.pitch = .25 - .75 * e; HR.y = -2.1 + .9 * e; HR.yaw = .5 - .3 * e; }), wait(0)]); thud(true);
+    await hAnim(1800, e => { HR.y = -1.2 + 1.5 * e; HR.pitch = -.5 + .5 * e; HR.yaw = .2 - .2 * e; HR.w = Math.sin(e * Math.PI) * .6; walkPh += .06; });
+    HR.w = 0;
+  });
+  await narr("it is dark in here. something hums on the wall.", 3000); ST.ready = true; ST.busy = false;
+};
 // Inscryption touches: worn cards left on the table, dust drifting through the candlelight
 [[-6.4, 3.4, .5], [6.4, 4.2, -.4], [6.5, -1.4, .9], [-6.5, -.6, -.8]].forEach(([x, z, r]) => {
   const k = new THREE.Group(); k.position.set(x, .08, z); k.rotation.y = r;
@@ -893,21 +1044,26 @@ function frame3d(t) {
   if (t - lastDraw >= 50) { lastDraw = t; drawBoard(t); tex.needsUpdate = true; }
   const p = view.p, over = !!Game.state.over;
   if (t > blackoutUntil && Math.random() < .0012 + p * .002) blackoutUntil = t + 90 + Math.random() * 160;
-  const out = t < blackoutUntil, target = lightsOut ? .04 : out ? .12 : (endAnim === "win" ? 2.4 : 1.3) * (.9 + .1 * Math.sin(t * .013) * Math.random());
+  const out = t < blackoutUntil, target = lightsOut ? .04 : out ? .12 : (endAnim === "win" ? 2.4 : endAnim === "wake" ? .7 : endAnim === "lose" ? .3 : 1.3) * (.9 + .1 * Math.sin(t * .013) * Math.random());
   spotLevel += (target - spotLevel) * (lightsOut ? .03 : .5); const ik = introStart === null ? 0 : 1 - Math.pow(1 - Math.max(0, Math.min(1, (t - introStart - 2200) / 4500)), 3), lk = ik > 0 && ik < 1 && Math.random() < .35 ? .12 : ik; spot.intensity = spotLevel * lk;
-  candles.forEach((c, n) => { const f = lightsOut || out ? .08 : .75 + .25 * Math.sin(t * .013 + n * 2) * Math.random();
+  candles.forEach((c, n) => { const f = lightsOut || out || endAnim === "lose" ? .1 : .75 + .25 * Math.sin(t * .013 + n * 2) * Math.random();
     c.light.intensity = .6 * f * lk * (endAnim === "win" ? 2.2 : 1); c.flame.scale.set(.9 + .1 * f, 1.9 * f, .9 + .1 * f); });
-  dealer3.position.z += ((endAnim === "lose" ? 4.5 : endAnim === "win" ? -17 : -9.4 + p * .4) - dealer3.position.z) * (endAnim === "lose" ? .07 : .02);
-  dealer3.scale.setScalar(dealer3.scale.x + ((endAnim === "lose" ? DS * 1.6 : DS) - dealer3.scale.x) * .05);
+  if (endAnim === "lose") loseDirector(t);
+  else { const dz = (endAnim === "win" ? -17 : -9.4 + p * .4); dealer3.position.z += (dz - dealer3.position.z) * .02; dealer3.position.y += (-4.4 - dealer3.position.y) * .1; dealer3.position.x += -dealer3.position.x * .1; dealer3.rotation.y += -dealer3.rotation.y * .1;
+    dealer3.scale.setScalar(dealer3.scale.x + (DS - dealer3.scale.x) * .05); robe.visible = false; lap.visible = true; chairG.position.z += -chairG.position.z * .1; chairG.rotation.y += -chairG.rotation.y * .1; }
   head.rotation.x += ((endAnim === "win" ? .6 : endAnim === "lose" ? -.2 : p * .2 + (H.on ? .2 : 0) - lean * .45) - head.rotation.x) * .03; head.position.y = 5.0 + Math.sin(t * .0012) * .05;
-  const goal = H.on ? Math.max(-.5, Math.min(.5, H.T.x / 6)) : hover >= 0 ? Math.max(-.45, Math.min(.45, (cellXY(hover).x - BW / 2) / (BW / 2) * .5)) : 0;
+  const goal = endAnim === "lose" ? D.headY : H.on ? Math.max(-.5, Math.min(.5, H.T.x / 6)) : hover >= 0 ? Math.max(-.45, Math.min(.45, (cellXY(hover).x - BW / 2) / (BW / 2) * .5)) : 0;
   head.rotation.y += (goal - head.rotation.y) * .05;
   const gl = over ? (endAnim === "win" ? .35 : endAnim === "lose" ? 3.4 : 2.2) : 1 + p * .8; eyeLight.intensity += ((over ? (endAnim === "win" ? .15 : endAnim === "lose" ? 4 : 1.6) : .5 + p * .6) - eyeLight.intensity) * .05;
   eyes.forEach(e => { e.scale.set(gl, t > blinkAt && t < blinkAt + 130 ? .1 : gl, gl); });
   if (t > blinkAt + 130) blinkAt = t + 2500 + Math.random() * 4000;
-  if (!muted && actx && !over && t > nextBeat) { thump(); nextBeat = t + 1900 - 1200 * p; }
-  camera.position.set((endAnim === "lose" ? (Math.random() - .5) * .4 : 0) + mouse.x * .9 + Math.sin(t * .0007) * .12 + (1 - ik) * Math.sin(t * .0004) * 6, cam.y * cam.k - mouse.y * .3 + (1 - ik) * 9, cam.z * cam.k * (1 - p * .07) + (1 - ik) * 16);
-  camera.lookAt(0, 1.6, -3);
+  if (!muted && actx && (!over || endAnim === "lose") && t > nextBeat) { thump(); nextBeat = t + (endAnim === "lose" ? 650 : 1900 - 1200 * p); }
+  { const sh = endAnim === "lose" ? (D.hit ? .8 : .03 + .05 * D.walk) : 0, wk = WK.on ? ease(WK.k) : 1; jolt *= .86;
+    const np = new THREE.Vector3((Math.random() - .5) * sh + mouse.x * .9 + Math.sin(t * .0007) * .12 + (1 - ik) * Math.sin(t * .0004) * 6, cam.y * cam.k - mouse.y * .3 + (1 - ik) * 9 + jolt + (Math.random() - .5) * sh * .6, cam.z * cam.k * (1 - p * .07) + (1 - ik) * 16 + (Math.random() - .5) * sh),
+      lt = new THREE.Vector3(0, 1.6, -3);
+    if (endAnim === "lose" && D.look > 0) lt.lerp(head.getWorldPosition(new THREE.Vector3()), D.look);
+    if (wk < 1) { np.copy(new THREE.Vector3(1.8 + Math.sin(t * .0009) * .05, -5.75 + Math.sin(t * .0013) * .03, 11.8).lerp(np, wk)); lt.copy(new THREE.Vector3(-1.5, 2.4, -4).lerp(lt, wk)); }
+    camera.position.copy(np); camera.lookAt(lt); if (wk < 1) camera.rotateZ(1.25 * (1 - wk)); }
   for (let i = 0; i < 120; i++) { dp[i * 3 + 1] += endAnim === "win" ? .03 : -.004; if (dp[i * 3 + 1] < 0) dp[i * 3 + 1] = 12; if (dp[i * 3 + 1] > 12) dp[i * 3 + 1] = 0; dp[i * 3] += Math.sin(t * .0003 + i) * .002; }
   dustG.attributes.position.needsUpdate = true;
   { const cells = Game.state.cells, ch = view.sc ? view.sc.flag : null;
@@ -1230,28 +1386,51 @@ const Online = (() => {
 /* ---------- HUD, game over and state sync ---------- */
 const secNames = ["top-left","top-centre","top-right","middle-left","centre","middle-right","bottom-left","bottom-centre","bottom-right"];
 let endSeq = false, endTimer = null;
+function resetStage() {   // everything the ending changed, back to the start of a game
+  endSeq = false; clearTimeout(endTimer); $("over").className = ""; lightsOut = false; endAnim = null; WK.on = false; WK.k = 1;
+  stage.classList.remove("lose", "win", "shake", "grab", "woozy"); D.on = false; D.hit = false; D.stand = false; D.look = 0; D.walk = 0; H.on = false; handBusy = false; heldStone.visible = false;
+  dealer3.position.set(0, -4.4, -9.4); dealer3.rotation.y = 0; dealer3.scale.setScalar(DS); robe.visible = false; lap.visible = true; chairG.position.z = 0; chairG.rotation.y = 0;
+}
 function onEnd(s) {
-  if (!s.over) { if (endSeq) { endSeq = false; clearTimeout(endTimer); $("over").classList.remove("show"); lightsOut = false; endAnim = null; stage.classList.remove("lose", "win", "shake", "grab"); D.on = false; H.on = false; handBusy = false; heldStone.visible = false; $("over").className = ""; } return; }
+  if (!s.over) { if (endSeq) resetStage(); return; }
   if (endSeq) return; endSeq = true; lightsOut = true; lbRecord(s); Online.gameOver(s);
   const w0 = s.over.winner, kind = !w0 ? "draw" : !botSide ? "win" : w0 === botSide ? "lose" : "win";
-  if (kind === "lose") { endAnim = "lose"; D.on = true; D.hit = false; D.t0 = performance.now(); stage.classList.add("lose"); sting(false); [700, 1500].forEach(d => setTimeout(() => { if (!endSeq) return; stage.classList.remove("shake"); void stage.offsetWidth; stage.classList.add("shake"); }, d)); }
+  if (kind === "lose") { loseSequence(s); return; }
   stage.classList.add("shake"); setTimeout(() => stage.classList.remove("shake"), 650);
-  endTimer = setTimeout(() => {
-    const w = s.over.winner, t = $("overTitle"), sub = $("overSub");
-    endAnim = kind; $("over").className = kind;
-    if (kind === "win") { lightsOut = false; stage.classList.add("win"); sting(true); }
-    t.classList.toggle("live", !!botSide && w === 3 - botSide);
-    if (!w) { t.textContent = "STALEMATE"; sub.textContent = "Nobody leaves. Nobody wins."; }
-    else if (!botSide) { t.textContent = (w === 1 ? "BLACK" : "WHITE") + " WINS"; sub.textContent = "The table is hungry. It will ask again."; }
-    else if (w === botSide) { t.textContent = "GAME OVER"; sub.textContent = pick(["The dealer keeps your stones.", "You were never going to leave.", "The table is quiet again."]); }
-    else { t.textContent = "YOU LIVE"; sub.textContent = pick(["For now.", "The dealer is not smiling.", "The lights come back. Something else does not."]); }
-    sub.textContent += `  Black ${s.over.a1} : White ${s.over.a2}`;
-    { const o = s.over, me = botSide ? 3 - botSide : 1, op = 3 - me, g = (k, p) => o[k + p];
-      $("finalBox").innerHTML = `<h3>FINAL SCORE${o.dead1 + o.dead2 ? ` - ${o.dead1 + o.dead2} DEAD STONE${o.dead1 + o.dead2 === 1 ? "" : "S"} REMOVED` : ""}</h3><table><tr><th></th><th>Champion</th><th>Other</th><th>Prisoners</th><th>Komi</th><th>Total</th></tr>` +
-        [me, op].map((p, n) => `<tr class="${n === 0 ? "total" : ""}"><td>${who(p)}</td><td>${g("c", p)} x 2 = ${2 * g("c", p)}</td><td>${g("o", p)}</td><td>${g("p", p)}</td><td>${komiOf(p)}</td><td>${p === 1 ? o.a1 : o.a2}</td></tr>`).join("") + `</table>`; }
-    Online.renderOver(); $("over").classList.add("show");
-  }, kind === "lose" ? 2700 : 1100);
+  endTimer = setTimeout(() => showOver(s, kind), 1100);
 }
+function showOver(s, kind) {
+  const w = s.over.winner, t = $("overTitle"), sub = $("overSub");
+  endAnim = kind === "lose" ? "wake" : kind; $("over").className = kind + (kind === "lose" ? " wake" : "");
+  if (kind === "win") { lightsOut = false; stage.classList.add("win"); sting(true); }
+  $("getUp").textContent = kind === "lose" ? "GET UP" : "SIT DOWN AGAIN"; $("getUp").disabled = false;
+  t.classList.toggle("live", !!botSide && w === 3 - botSide);
+  if (!w) { t.textContent = "STALEMATE"; sub.textContent = "Nobody leaves. Nobody wins."; }
+  else if (!botSide) { t.textContent = (w === 1 ? "BLACK" : "WHITE") + " WINS"; sub.textContent = "The table is hungry. It will ask again."; }
+  else if (w === botSide) { t.textContent = "GAME OVER"; sub.textContent = pick(["The dealer keeps your stones.", "You were never going to leave.", "The table is quiet again."]); }
+  else { t.textContent = "YOU LIVE"; sub.textContent = pick(["For now.", "The dealer is not smiling.", "The lights come back. Something else does not."]); }
+  sub.textContent += `  Black ${s.over.a1} : White ${s.over.a2}`;
+  { const o = s.over, me = botSide ? 3 - botSide : 1, op = 3 - me, g = (k, p) => o[k + p];
+    $("finalBox").innerHTML = `<h3>FINAL SCORE${o.dead1 + o.dead2 ? ` - ${o.dead1 + o.dead2} DEAD STONE${o.dead1 + o.dead2 === 1 ? "" : "S"} REMOVED` : ""}</h3><table><tr><th></th><th>Champion</th><th>Other</th><th>Prisoners</th><th>Komi</th><th>Total</th></tr>` +
+      [me, op].map((p, n) => `<tr class="${n === 0 ? "total" : ""}"><td>${who(p)}</td><td>${g("c", p)} x 2 = ${2 * g("c", p)}</td><td>${g("o", p)}</td><td>${g("p", p)}</td><td>${komiOf(p)}</td><td>${p === 1 ? o.a1 : o.a2}</td></tr>`).join("") + `</table>`; }
+  Online.renderOver(); $("over").classList.add("show");
+}
+async function loseSequence(s) {   // he stands, walks round the table and kills you; black; you wake on the floor with the result in front of you
+  const bo = $("blackout"), my = s; endAnim = "lose"; lightsOut = false; D.on = true; D.hit = false; D.stand = false; D.t0 = performance.now(); stage.classList.add("lose");
+  await new Promise(r => { const k = setInterval(() => { if (D.hit || !endSeq) { clearInterval(k); r(); } }, 50); }); if (!endSeq) return;
+  await wait(650); bo.classList.add("on"); await wait(1800); if (!endSeq) return;
+  bo.style.transition = "none"; lidsEl.style.display = "block"; lidsSet(""); bo.classList.remove("on"); void bo.offsetWidth; bo.style.transition = "";
+  dealer3.position.set(0, -4.4, -9.4); dealer3.rotation.y = 0; dealer3.scale.setScalar(DS); robe.visible = false; lap.visible = true; chairG.position.z = 0; chairG.rotation.y = 0;
+  D.on = false; D.hit = false; D.look = 0; D.walk = 0; stage.classList.remove("lose", "shake"); stage.classList.add("woozy"); WK.on = true; WK.k = 0; lightsOut = false; endAnim = "wake"; jolt = 0;
+  await wait(900); thump(); lidsSet("half"); await wait(1100); lidsSet("fast"); await wait(280); lidsSet("open"); thump();
+  showOver(s, "lose"); await wait(1600); stage.classList.remove("woozy"); await wait(200); lidsEl.style.display = "none";
+}
+$("getUp").onclick = async () => {   // get up off the floor (or sit back down) and play again
+  const b = $("getUp"); if (b.disabled) return; b.disabled = true; const bo = $("blackout"), lose = WK.on; $("over").classList.remove("show");
+  if (lose) { await hAnim(3400, e => { WK.k = e; }, x => x); footstep(); await wait(200); }
+  else { bo.classList.add("on"); await wait(1500); }
+  applySize(selSize); say(pick(Game.mode === 4 ? LINES.start4 : LINES.start)); if (!lose) { await wait(250); bo.classList.remove("on"); }
+};
 function who(p) { return !botSide ? (p === 1 ? "BLACK" : "WHITE") : p === 3 - botSide ? "YOU" : "DEALER"; }
 const komiOf = p => p === 2 ? Game.KOMI : 0;   // White (the second player) gets komi, as in Go
 const komiTxt = p => komiOf(p) ? ` + ${komiOf(p)} komi` : "";
