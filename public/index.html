@@ -123,7 +123,7 @@ body{height:100dvh}
 #hud b{font-weight:normal;color:var(--grn);font-size:10px} #hud .dim{color:var(--dim)}
 #finalBox{text-align:center;font-size:8px} #finalBox h3{text-align:center} #finalBox td,#finalBox th{text-align:center!important}
 #finalBox .total td{color:var(--grn)}
-#bellAsk .lbbox{text-align:center}
+#bellAsk .lbbox,#bellWarn .lbbox{text-align:center}
 </style>
 <script src="https://cdnjs.cloudflare.com/ajax/libs/three.js/r128/three.min.js"></script>
 <script src="https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2.45.4/dist/umd/supabase.js"></script>
@@ -131,11 +131,10 @@ body{height:100dvh}
 <body>
 <div id="stage"><h1>ULTIMATE GO-TOE</h1><div id="flash"></div>
   <div id="hud"></div>
-  <div id="bellAsk" class="modal"><div class="lbbox"><h3>THE BELL RINGS</h3><p id="bellTxt"></p></div><div class="row"><button class="ctl" id="bellKeep">CONTINUE PLAYING</button><button class="ctl" id="bellYes">END THE GAME</button></div></div>
   <div id="intro"><canvas id="snow"></canvas><div id="introH">ULTIMATE GO-TOE</div><div id="introT"></div><button class="ctl" id="enter">ENTER THE ROOM</button></div>
   <div id="waiver"><div class="wvhead">THE WAIVER</div><div class="ink">I, the undersigned, agree to remain at the table until the bell is rung. The dealer keeps all stones. Sign below.</div><div class="sigrow"><span>X</span><input id="sigName" maxlength="14" autocomplete="off" spellcheck="false" placeholder="type your name"><i id="seal"></i></div><button class="ctl" id="signBtn">SIGN</button>
     <div class="wvmenu" id="wvMenu"><div class="wvwho">PLAYING AS: <span id="netTag"></span></div>
-      <div class="wvgrid"><button class="ctl" id="acctBtn">SIGN IN</button><button class="ctl" id="lbBtn">LEADERBOARD</button><button class="ctl" id="howBtn">HOW TO PLAY</button><button class="ctl" id="soundBtn">SOUND: ON</button></div></div></div><div id="story"></div>
+      <div class="wvgrid"><button class="ctl" id="acctBtn">SIGN IN</button><button class="ctl" id="lbBtn">LEADERBOARD</button><button class="ctl" id="howBtn">HOW TO PLAY</button><button class="ctl" id="soundBtn">SOUND: ON</button></div><button class="ctl" id="sizeBtn" style="margin-top:8px">BOARD: 3x3</button><div class="wvwho" id="sizeNote" style="margin:8px 0 0;font-size:7px;line-height:1.8"></div></div></div><div id="story"></div>
   <div id="netToast"></div>
   <div id="howPanel" class="modal"><div id="howBox" class="lbbox"></div><button class="ctl" id="howClose">Close</button></div>
   <div id="lbPanel" class="modal"><div id="lb2" class="lbbox"></div><button class="ctl" id="lbClose">Close</button></div>
@@ -150,18 +149,14 @@ body{height:100dvh}
   <div class="panel"><div class="big" id="turn"></div><div id="dest" style="margin-top:6px"></div></div>
   <div class="panel note" id="note"></div>
   <div class="panel"><table>
-    <tr><th></th><th>Stones</th><th>Connected</th><th>Prisoners</th><th>Komi</th><th>Total</th></tr>
+    <tr><th></th><th>Stones</th><th>Champion</th><th>Prisoners</th><th>Komi</th><th>Total</th></tr>
     <tr><td>Black</td><td id="st1"></td><td id="te1"></td><td id="bo1"></td><td id="ko1"></td><td id="ar1"></td></tr>
     <tr><td>White</td><td id="st2"></td><td id="te2"></td><td id="bo2"></td><td id="ko2"></td><td id="ar2"></td></tr>
   </table></div>
     <details class="panel"><summary>How to play</summary>
-    <p>Click a cell on the table to place a stone. Black goes first. The small square you pick inside a 3x3 section decides which section your opponent must play in next. If that section is full, they may play anywhere with space.</p>
-    <p>A round is one board. Play until it is full, then ring the bell on the right of the table when you are finished.</p>
-    <p>The bell resolves the board with Go liberties, but only for the three lowest chain sizes: a group of 1, 2 or 3 stones with no empty point next to it is captured, and groups of 4 or more are safe. Captured stones are prisoners, 1 point each, for the other side, and prisoners add up over the whole game.</p>
-    <p>Score, as in Go: every stone connected to a friend directly above, below, left or right (diagonals do not connect) is 1 point, plus all your prisoners.</p>
-    <p>Komi: Black moves first, so, as in Go, White gets compensation. White's score has 7 points (komi) added to it, and you have to beat that total.</p>
-    <p>You can only go on while you are ahead: if your score is not higher than the dealer's when the bell resolves, the game ends with the scores as they stand. After a round you are ahead in, confirm whether to continue or end. If you continue, the stones that are left stay on the board; if nothing could be captured, the table is cleared for a fresh round and your prisoners stay.</p>
-    <p>There is no score limit. A skilled player who stays ahead can keep adding prisoners for as long as they like.</p>
+    <p>Click a cell on the table to place a stone. Black goes first. Where your stone sits inside its section decides which section your opponent must play in next.</p>
+    <p>Captures are Go's, live. Your uniquely longest chain is your Champion Chain: it cannot be captured and each of its stones scores 2.</p>
+    <p>The bell is the pass button. Two passes in a row end the game. Score = Champion x 2 + other living stones + prisoners, and White gets 7 komi.</p>
   </details>
 </div>
 <script>
@@ -178,134 +173,155 @@ const TOGOE_CONFIG = {
   LOGIN_DOMAIN: "togoe.onrender.com"
 };
 
-/* ---------- Game logic ----------
-   Normal play: place stones; the small square you pick in a 3x3 section decides which section your opponent must play in next. Nothing is removed while there is room on the board.
-   A ROUND is one board: play until it is full, then ring the bell ("I am finished"). The board is resolved at once.
-   Resolve (Go liberties, only for the three lowest chain sizes): a group of 1, 2 or 3 stones with no liberty is captured; groups of 4 or more are safe. The side that placed the last stone captures first.
-   Captured stones are prisoners (1 point each) for the other side and they add up over the whole game.
-   Score (Go style) = stones connected to a friend directly above, below, left or right (diagonals do not connect), 1 point each, + all prisoners won so far, + KOMI for White (the second player, as in Go).
-   You may only go on while you are AHEAD: if your score is not strictly higher than the dealer's (komi included) when the bell resolves, the game ends with the scores as they stand.
-   After a round you are ahead in, you CONFIRM: CONTINUE or END THE GAME. Continuing keeps the stones that are left; if nothing could be captured (a stalemate board) the table is cleared and Black opens a fresh round.
-   There is no ceiling: prisoners keep adding up for as long as you stay ahead, and a stalemate can never end the game. */
-const N4 = (() => { const t = []; for (let i = 0; i < 81; i++) { const r = Math.floor(i / 9), c = i % 9, o = [];
-  [[-1, 0], [1, 0], [0, -1], [0, 1]].forEach(([dr, dc]) => { const nr = r + dr, nc = c + dc; if (nr >= 0 && nr < 9 && nc >= 0 && nc < 9) o.push(nr * 9 + nc); }); t.push(o); } return t; })();
-const WEAK = 3;   // the three lowest chain sizes (1, 2 and 3 stones) can be captured; 4 or more are safe
-// Stones of colour `victim` in weak groups (orthogonally connected, WEAK stones or fewer) that have no liberty.
-function dead(cells, victim) {
-  const out = [], seen = new Set();
-  for (let i = 0; i < 81; i++) {
-    if (cells[i] !== victim || seen.has(i)) continue;
-    const grp = [i], stack = [i]; seen.add(i); let lib = false;
-    while (stack.length) { const j = stack.pop();
-      for (const k of N4[j]) { if (cells[k] === victim) { if (!seen.has(k)) { seen.add(k); stack.push(k); grp.push(k); } } else if (cells[k] === 0) lib = true; } }
-    if (!lib && grp.length <= WEAK) grp.forEach(k => out.push(k));
-  }
-  return out;
+/* ---------- Game logic: GoToe rulebook v4.0 ----------
+   Both tables (9x9 = 3x3 sections of 3x3, and 16x16 = 4x4 sections of 4x4) play the same rules.
+   * Black moves first, one stone per turn. Where your stone sits inside its section sends your opponent to that section next. If that section is full, or has no legal move for them, any section will do. After a pass the next player may play anywhere.
+   * Groups, liberties and captures are Go's, and captures are LIVE: when a move leaves an enemy group with no liberty it is removed at once and its stones are prisoners (1 point each) for the mover. Suicide is illegal.
+   * CHAMPION CHAIN: a player's connected chain that is STRICTLY longer than all their other chains (a tie for longest means no Champion). It cannot be captured by the zero-liberty rule (it may even have no liberties, so
+     moving into it is not suicide) and each of its stones scores 2. Champion status is worked out fresh after every move and can move to another chain.
+   * KO: positional superko. No move may recreate any earlier board position.
+   * PASSING = THE BELL. Two consecutive passes end the game. Then groups with no liberty that are not a Champion Chain are dead: they are removed and count as prisoners for the other side.
+   * SCORE = Champion stones x 2 + other living stones + prisoners (+ komi for White). Empty points are worth 0. Higher score wins, equal is a draw. */
+const GEOS = {};
+function geoFor(N) {
+  if (GEOS[N]) return GEOS[N];
+  const D = N * N, n = D * D, nb = [];
+  for (let i = 0; i < n; i++) { const r = Math.floor(i / D), c = i % D, o = [];
+    [[-1, 0], [1, 0], [0, -1], [0, 1]].forEach(([dr, dc]) => { const nr = r + dr, nc = c + dc; if (nr >= 0 && nr < D && nc >= 0 && nc < D) o.push(nr * D + nc); }); nb.push(o); }
+  const secOf = i => Math.floor(i / (D * N)) * N + Math.floor((i % D) / N);
+  const destOf = i => (Math.floor(i / D) % N) * N + (i % N);
+  const cellsIn = s => { const o = [], r0 = Math.floor(s / N) * N, c0 = (s % N) * N; for (let r = 0; r < N; r++) for (let c = 0; c < N; c++) o.push((r0 + r) * D + c0 + c); return o; };
+  return GEOS[N] = { N, D, n, nb, secOf, destOf, cellsIn, all: Array.from({ length: n }, (_, i) => i) };
 }
-// What the bell does on a full board. `mover` placed the last stone: the other side's weak groups go first, then the mover's weak groups are checked on what is left.
-function resolve(cells, mover) {
-  const c = cells.slice(), gain = [0, 0, 0];
-  const a = dead(c, 3 - mover); a.forEach(k => { c[k] = 0; }); gain[mover] += a.length;
-  const b = dead(c, mover); b.forEach(k => { c[k] = 0; }); gain[3 - mover] += b.length;
-  return { cells: c, gain };
+function scan(geo, c) {   // every group on the board: its colour, its stones and its number of distinct liberties
+  const n = geo.n, id = new Int16Array(n).fill(-1), stamp = new Int16Array(n).fill(-1), groups = [];
+  for (let i = 0; i < n; i++) {
+    if (!c[i] || id[i] >= 0) continue;
+    const col = c[i], gi = groups.length, st = [i]; let libs = 0; id[i] = gi;
+    for (let a = 0; a < st.length; a++) for (const k of geo.nb[st[a]]) { const v = c[k];
+      if (v === 0) { if (stamp[k] !== gi) { stamp[k] = gi; libs++; } } else if (v === col && id[k] < 0) { id[k] = gi; st.push(k); } }
+    groups.push({ col, st, libs });
+  }
+  return { id, groups };
+}
+function champOf(groups, p) {   // the Champion Chain of p: the one chain strictly longer than all of p's other chains, else null
+  let best = null, tie = false;
+  for (const g of groups) if (g.col === p) { if (!best || g.st.length > best.st.length) { best = g; tie = false; } else if (g.st.length === best.st.length) tie = true; }
+  return tie ? null : best;
+}
+function applyMove(geo, cells, i, p) {   // null if illegal (taken, or suicide); else the new board and the number of stones captured
+  if (cells[i] !== 0) return null;
+  const c = cells.slice(), o = 3 - p; c[i] = p;
+  let sc = scan(geo, c), caps = 0;
+  const oc = champOf(sc.groups, o);   // the opponent's Champion Chain is immune
+  for (const g of sc.groups) if (g.col === o && g.libs === 0 && g !== oc) { for (const k of g.st) c[k] = 0; caps += g.st.length; }
+  if (caps) sc = scan(geo, c);
+  const mine = sc.groups[sc.id[i]];
+  if (mine.libs === 0 && mine !== champOf(sc.groups, p)) return null;   // suicide (a Champion Chain can't be captured, so it may stand with no liberties)
+  return { cells: c, caps };
+}
+const keyOf = c => c.join("");
+function finalOf(geo, cells, pris, komi) {   // the game is over: dead stones (no liberty, not a Champion Chain) leave the board and are prisoners for the other side; then the score
+  const sc = scan(geo, cells), ch = [null, champOf(sc.groups, 1), champOf(sc.groups, 2)], c = cells.slice(), dead = [0, 0, 0];
+  for (const g of sc.groups) if (g.libs === 0 && g !== ch[g.col]) { for (const k of g.st) c[k] = 0; dead[g.col] += g.st.length; }
+  const p = [0, pris[1] + dead[2], pris[2] + dead[1]];
+  return Object.assign(scoreOf(geo, c, p, komi), { cells: c, dead });
+}
+function scoreOf(geo, cells, pris, komi) {
+  const sc = scan(geo, cells), stones = [0, 0, 0], champ = [0, 0, 0], flag = Array(geo.n).fill(false);
+  for (let i = 0; i < geo.n; i++) if (cells[i]) stones[cells[i]]++;
+  for (const p of [1, 2]) { const g = champOf(sc.groups, p); if (g) { champ[p] = g.st.length; g.st.forEach(k => { flag[k] = true; }); } }
+  const oth = [0, stones[1] - champ[1], stones[2] - champ[2]];
+  return { stones, champ, oth, flag, pris, area: [0, champ[1] * 2 + oth[1] + pris[1], champ[2] * 2 + oth[2] + pris[2] + komi] };
 }
 
 const Game = (() => {
-  const KOMI = 7;   // as in Go: White moves second, so White's score gets +KOMI. Must match KOMI in supabase/functions/submit-score/index.ts. Keep it a whole number (the database stores whole scores).
-  const secOf = i => Math.floor(i / 27) * 3 + Math.floor((i % 9) / 3);
-  const destOf = i => (Math.floor(i / 9) % 3) * 3 + (i % 3);
-  const cellsIn = s => { const o = [], r0 = Math.floor(s / 3) * 3, c0 = (s % 3) * 3;
-    for (let r = 0; r < 3; r++) for (let c = 0; c < 3; c++) o.push((r0 + r) * 9 + c0 + c); return o; };
+  const KOMIS = { 3: 7, 4: 7 };   // as in Go, White moves second and gets komi. The rulebook says to test it per board size: change the numbers here (and K in supabase/functions/submit-score/index.ts). Whole numbers only.
+  let mode = 3, geo = geoFor(3), st, ver = 0, lc = null;
   const name = p => p === 1 ? "Black" : "White";
-  let st, hist;
-  const clone = o => JSON.parse(JSON.stringify(o));
+  const bump = () => { ver++; lc = null; };
   function init() {
-    st = { cells: Array(81).fill(0), turn: 1, forced: null, over: null, last: null, caught: 0, pris: [0, 0, 0], rounds: 0, rs: null, fresh: false, pending: false,
-      note: "Black opens: play anywhere. When the board is full, the bell appears." };
-    hist = [];
+    st = { cells: Array(geo.n).fill(0), turn: 1, forced: null, over: null, last: null, caught: 0, pris: [0, 0, 0], passes: 0, seen: new Set([keyOf(Array(geo.n).fill(0))]),
+      note: "Black opens: play anywhere. Ring the bell to pass; two passes in a row end the game." };
+    bump();
   }
+  function setMode(m) { mode = m === 4 ? 4 : 3; geo = geoFor(mode); init(); }
   const full = () => !st.cells.includes(0);
-  const hasRoom = s => cellsIn(s).some(k => st.cells[k] === 0);
-  const effForced = () => st.over || st.forced === null || !hasRoom(st.forced) ? null : st.forced;
-  const legal = i => { if (st.over || st.pending || st.cells[i] !== 0) return false; const f = effForced(); return f === null || f === secOf(i); };
-  const canRing = () => !st.over && !st.pending && full();
-  // connected = stones that have a friend directly next to them (not diagonal); counted marks them on the board. Score = connected + prisoners.
-  function score(cells = st.cells, pris = st.pris) {
-    const stones = [0, 0, 0], terr = [0, 0, 0], counted = Array(81).fill(false);
-    for (let i = 0; i < 81; i++) { const p = cells[i]; if (!p) continue; stones[p]++; if (N4[i].some(k => cells[k] === p)) { terr[p]++; counted[i] = true; } }
-    return { stones, terr, pris, counted, area: [0, terr[1] + pris[1], terr[2] + pris[2] + KOMI] };
+  // the legal moves for the side to move: Go rules, superko, and the forced section (if it has no legal move, any section will do)
+  function computeLegal() {
+    const p = st.turn, mask = new Uint8Array(geo.n);
+    const scanCells = cs => { let f = false; for (const k of cs) if (st.cells[k] === 0) { const r = applyMove(geo, st.cells, k, p); if (r && !st.seen.has(keyOf(r.cells))) { mask[k] = 1; f = true; } } return f; };
+    if (st.forced !== null && scanCells(geo.cellsIn(st.forced))) return { mask, eff: st.forced, any: true };
+    return { mask, eff: null, any: scanCells(geo.all) };
   }
+  const lg = () => (lc && lc.v === ver) ? lc : (lc = Object.assign(computeLegal(), { v: ver }));
+  const effForced = () => st.over ? null : lg().eff;
+  const legal = i => !st.over && st.cells[i] === 0 && !!lg().mask[i];
+  const anyLegal = () => !st.over && lg().any;
+  const score = (cells = st.cells, pris = st.pris) => scoreOf(geo, cells, pris, KOMIS[mode]);
   const live = () => score().area;
-  function finish(why) {
-    const s = score(), a = s.area;
-    st.over = { winner: a[1] === a[2] ? 0 : a[1] > a[2] ? 1 : 2, a1: a[1], a2: a[2], t1: s.terr[1], t2: s.terr[2], p1: st.pris[1], p2: st.pris[2], rounds: st.rounds, why };
-    st.pending = false; st.note = "";
-  }
   function play(i) {
     if (!legal(i)) return false;
-    hist.push(clone(st));
-    st.cells[i] = st.turn; st.last = i; st.caught = 0; st.turn = 3 - st.turn; st.forced = destOf(i);
-    const d = destOf(i);
-    st.note = full() ? "The board is full. Ring the bell." : hasRoom(d) ? "" : `Section ${d + 1} is full, so ${name(st.turn)} may play in any section with space.`;
+    const mover = st.turn, r = applyMove(geo, st.cells, i, mover);
+    st.cells = r.cells; st.pris[mover] += r.caps; st.caught = r.caps; st.last = i; st.turn = 3 - mover; st.forced = geo.destOf(i); st.passes = 0; st.seen.add(keyOf(st.cells)); bump();
+    const d = st.forced, L = lg();
+    st.note = st.caught ? `${name(mover)} captured ${st.caught} stone${st.caught === 1 ? "" : "s"}.` : !L.any ? `${name(st.turn)} has no legal move and must pass.` : L.eff === null ? `Section ${d + 1} has no legal move, so ${name(st.turn)} may play in any section.` : "";
     return true;
   }
-  // RING THE BELL: resolve the board and count. Black must be strictly ahead of White to go on; otherwise the game ends.
-  function ring() {
-    if (!canRing()) return false;
-    hist.push(clone(st));
-    const r = resolve(st.cells, 3 - st.turn), n = r.gain[1] + r.gain[2];
-    st.cells = r.cells; st.pris[1] += r.gain[1]; st.pris[2] += r.gain[2]; st.caught = n; st.forced = destOf(st.last);
-    const sc = score(); st.rounds++; st.fresh = n === 0;
-    st.rs = { area: sc.area.slice(), gain: r.gain, terr: sc.terr, pris: st.pris.slice() };
-    if (sc.area[1] <= sc.area[2]) { finish("beaten"); return true; }
-    st.pending = true; st.note = `Round ${st.rounds}: Black ${sc.area[1]}, White ${sc.area[2]}. Confirm: continue or end.`;
+  // THE BELL = PASS. After one pass the other side may play on or pass too; two in a row end the game.
+  function pass() {
+    if (st.over) return false;
+    const mover = st.turn; st.passes++; st.turn = 3 - mover; st.forced = null; st.caught = 0; bump();
+    if (st.passes >= 2) { finish(); return true; }
+    st.note = `${name(mover)} passes. ${name(st.turn)} may play on, or pass to end the game.`;
     return true;
   }
-  function keepGoing() {
-    if (st.over || !st.pending) return false;
-    st.pending = false;
-    if (st.fresh) { st.cells = Array(81).fill(0); st.turn = 1; st.forced = null; st.last = null; st.fresh = false; st.note = "Nothing could be captured, so the table is cleared. Black opens a fresh round."; }
-    else st.note = `${name(st.turn)} to play.`;
-    return true;
+  function finish() {   // dead stones come off, then the final score
+    const f = finalOf(geo, st.cells, st.pris, KOMIS[mode]), a = f.area;
+    st.cells = f.cells; st.pris = f.pris; st.caught = 0;
+    st.over = { winner: a[1] === a[2] ? 0 : a[1] > a[2] ? 1 : 2, a1: a[1], a2: a[2], c1: f.champ[1], c2: f.champ[2], o1: f.oth[1], o2: f.oth[2], p1: f.pris[1], p2: f.pris[2], dead1: f.dead[1], dead2: f.dead[2] };
+    st.note = ""; bump();
   }
-  function end() { if (st.over || !st.pending) return false; hist.push(clone(st)); finish("bell"); return true; }
-  const undo = () => hist.length ? (st = hist.pop(), true) : false;
-  return { init, play, ring, keepGoing, end, undo, legal, effForced, full, canRing, score, live, secOf, destOf, cellsIn, KOMI, canUndo: () => hist.length > 0, get state() { return st; } };
+  return { init, setMode, play, pass, legal, effForced, full, anyLegal, score, live,
+    secOf: i => geo.secOf(i), destOf: i => geo.destOf(i), cellsIn: s => geo.cellsIn(s),
+    get KOMI() { return KOMIS[mode]; }, get mode() { return mode; }, get geo() { return geo; }, get state() { return st; } };
 })();
 
-/* ---------- Bot (the dealer): two-move lookahead on connected stones + prisoners, and how close its weak groups are to running out of liberties; exact when its move fills the board ---------- */
+/* ---------- Bot (the dealer): looks at its 16 most promising moves and every reply to each, valuing the score (Champion Chain included), prisoners and its own groups in atari.
+   It passes (rings the bell) when it has no legal move, or when you have just passed and the game would end with the dealer strictly ahead. ---------- */
 const Bot = (() => {
-  function danger(cells, p) {   // weak groups (1-3 stones) with few liberties
-    let d = 0; const seen = new Set();
-    for (let i = 0; i < 81; i++) {
-      if (cells[i] !== p || seen.has(i)) continue;
-      const grp = [i], stack = [i], libs = new Set(); seen.add(i);
-      while (stack.length) { const j = stack.pop();
-        for (const k of N4[j]) { if (cells[k] === p) { if (!seen.has(k)) { seen.add(k); stack.push(k); grp.push(k); } } else if (cells[k] === 0) libs.add(k); } }
-      if (grp.length <= WEAK) d += grp.length / ((1 + libs.size) * (1 + libs.size));
-    }
-    return d;
-  }
   function choose(me) {
-    const st = Game.state, opp = 3 - me;
-    const val = (cells, mover) => {
-      if (!cells.includes(0)) { const r = resolve(cells, mover), b = Game.score(r.cells).terr; return (b[me] - b[opp]) + (r.gain[me] - r.gain[opp]); }
-      const a = Game.score(cells).terr;
-      return (a[me] - a[opp]) + 0.5 * (danger(cells, opp) - danger(cells, me));
+    const st = Game.state, opp = 3 - me, geo = Game.geo, K = Game.KOMI;
+    if (!Game.anyLegal()) return { pass: true };
+    if (st.passes === 1) { const f = finalOf(geo, st.cells, st.pris, K); if (f.area[me] > f.area[opp]) return { pass: true }; }   // the opponent passed: end it if the dealer wins
+    const val = (cells, pm, po) => {
+      const sc = scan(geo, cells), ch = [null, champOf(sc.groups, 1), champOf(sc.groups, 2)], A = [0, 0, 0], R = [0, 0, 0];
+      for (const g of sc.groups) { const w = g === ch[g.col] ? 2 : 1; A[g.col] += g.st.length * w;
+        if (g !== ch[g.col]) R[g.col] += g.libs === 1 ? g.st.length : g.libs === 2 ? g.st.length * .2 : 0; }
+      return (A[me] + pm) - (A[opp] + po) + .6 * (R[opp] - R[me]);
     };
-    let best = -Infinity, pick = [];
-    for (let i = 0; i < 81; i++) {
+    const pm0 = st.pris[me], po0 = st.pris[opp], first = [];
+    for (let i = 0; i < geo.n; i++) {
       if (!Game.legal(i)) continue;
-      const c1 = st.cells.slice(); c1[i] = me;
-      let v;
-      if (!c1.includes(0)) v = val(c1, me);
-      else {
-        let reps = Game.cellsIn(Game.destOf(i)).filter(k => c1[k] === 0);
-        if (!reps.length) { reps = []; for (let k = 0; k < 81; k++) if (c1[k] === 0) reps.push(k); }
-        v = Infinity;
-        for (const k of reps) { const c2 = c1.slice(); c2[k] = opp; v = Math.min(v, val(c2, opp)); }
+      const r = applyMove(geo, st.cells, i, me); if (!r) continue;
+      first.push({ i, r, v: val(r.cells, pm0 + r.caps, po0) + .05 * geo.nb[i].filter(k => st.cells[k] === me).length + Math.random() * .05 });
+    }
+    if (!first.length) return { pass: true };
+    first.sort((a, b) => b.v - a.v);
+    let best = -Infinity, pick = [];
+    for (const f of first.slice(0, 16)) {
+      const { i, r } = f, pm = pm0 + r.caps, mine = keyOf(r.cells);
+      const replies = cs => { const o = []; for (const k of cs) if (r.cells[k] === 0) { const rr = applyMove(geo, r.cells, k, opp); if (rr) { const kk = keyOf(rr.cells); if (kk !== mine && !st.seen.has(kk)) o.push(rr); } } return o; };
+      let rl = replies(geo.cellsIn(geo.destOf(i)));
+      if (!rl.length) {   // the opponent may play anywhere: sample empty points that touch a stone
+        const t = []; for (let k = 0; k < geo.n; k++) if (r.cells[k] === 0 && geo.nb[k].some(x => r.cells[x])) t.push(k);
+        for (let a = t.length - 1; a > 0; a--) { const b = Math.floor(Math.random() * (a + 1)); [t[a], t[b]] = [t[b], t[a]]; }
+        rl = replies(t.slice(0, 40));
       }
-      v += 0.05 * N4[i].filter(k => st.cells[k] === me).length + Math.random() * 0.05;
+      let v = Infinity;
+      for (const rr of rl) v = Math.min(v, val(rr.cells, pm, po0 + rr.caps));
+      if (v === Infinity) v = val(r.cells, pm, po0);
+      v += Math.random() * .05;
       if (v > best + 1e-9) { best = v; pick = [i]; } else if (Math.abs(v - best) <= 1e-9) pick.push(i);
     }
     return { cell: pick[Math.floor(Math.random() * pick.length)] };
@@ -314,23 +330,22 @@ const Bot = (() => {
 })();
 
 /* ---------- Move log: lets the server replay a finished game and verify the score ---------- */
-const MoveLog = { id: "", moves: [] };   // 0..80 = a stone on that cell, -3 = the bell was rung (board resolved, round scored), -2 = END THE GAME (only valid right after a won round); continuing just means more stones follow
+const MoveLog = { id: "", mode: 3, moves: [] };   // 0..n-1 = a stone on that cell, -3 = the bell (a pass). Two passes in a row end the game.
 (() => {
   const newId = () => crypto.randomUUID ? crypto.randomUUID() :
     "xxxxxxxx-xxxx-4xxx-yxxx-xxxxxxxxxxxx".replace(/[xy]/g, c => { const r = crypto.getRandomValues(new Uint8Array(1))[0] & 15; return (c === "x" ? r : (r & 3 | 8)).toString(16); });
-  const play = Game.play, ring = Game.ring, end = Game.end, init = Game.init, undo = Game.undo;
+  const play = Game.play, pass = Game.pass, init = Game.init, setMode = Game.setMode;
   Game.play = i => { const ok = play(i); if (ok) MoveLog.moves.push(i); return ok; };
-  Game.ring = () => { const ok = ring(); if (ok) MoveLog.moves.push(-3); return ok; };
-  Game.end = () => { const ok = end(); if (ok) MoveLog.moves.push(-2); return ok; };
-  Game.undo = () => { const ok = undo(); if (ok) MoveLog.moves.pop(); return ok; };
-  Game.init = () => { init(); MoveLog.id = newId(); MoveLog.moves = []; };
+  Game.pass = () => { const ok = pass(); if (ok) MoveLog.moves.push(-3); return ok; };
+  Game.init = () => { init(); MoveLog.id = newId(); MoveLog.moves = []; MoveLog.mode = Game.mode; };
+  Game.setMode = m => { setMode(m); MoveLog.id = newId(); MoveLog.moves = []; MoveLog.mode = Game.mode; };
 })();
 
 
 const $ = id => document.getElementById(id);
 /* ---------- Dealer voice and sound ---------- */
 const LINES = {
-  start: ["Sit. The table is already warm.", "Place your stones. Mine are patient.", "Nobody leaves until the bell is rung."],
+  start: ["Sit. The table is already warm.", "Place your stones. Mine are patient.", "Nobody leaves until we have both rung the bell."],
   bot: ["Interesting. Wrong, but interesting.", "Every stone is a promise.", "I have all night.", "You hesitate. I notice.", "Careful. That was almost clever.", "The table remembers."],
   pass: ["You pass. I will not.", "Out of nerve already?", "Giving up ground is still a choice."],
   win: ["Again? The table never closes.", "Thank you for playing.", "You were so close. Almost."],
@@ -368,13 +383,15 @@ function announceEnd(s) {
 
 
 Object.assign(LINES, {
-  start: ["Sit. The table is already warm.", "Nobody leaves until the bell is rung.", "I have been waiting a very long time.", "Place your stones. Mine are patient."],
+  start: ["Sit. The table is already warm.", "Nobody leaves until we have both rung the bell.", "I have been waiting a very long time.", "Place your stones. Mine are patient."],
   bot: ["Interesting. Wrong, but interesting.", "Every stone is a promise.", "I can hear you breathing.", "You hesitate. I notice.", "The table remembers.", "Closer now."],
   pass: ["You pass. I will not.", "Out of nerve already?", "Do not look away."],
   win: ["Thank you for playing.", "You were so close. Almost.", "The table keeps what it wins."],
   lose: ["...Impossible.", "Enjoy it. It will not last.", "Again. Sit down."],
   draw: ["Nothing. Nobody leaves."]
 });
+LINES.start4 = ["A bigger table. A longer night.", "Sixteen by sixteen. Nobody counted the exits.", "Ring the bell when you have nothing left. So will I."]
+LINES.dpass = ["I ring the bell. Your move... or your end.", "Nothing left worth placing. Pass, and we are done.", "The bell. Do you dare answer it?"];
 LINES.cap = ["Your stones are mine now.", "Surrounded. Entirely.", "They never saw it coming.", "Another prisoner."];
 LINES.full = ["The board is full. Ring the bell.", "No more room. The bell is yours.", "Full. Now you must choose."];
 LINES.beaten = ["I am ahead now. That is as far as you go.", "You blinked. I did not.", "The table keeps what you earned."];
@@ -388,30 +405,53 @@ function ding() {   // the bell's tone
 }
 function capSfx(n) { thud(true); setTimeout(() => thud(true), 120); }
 let botSide = 2, botTimer = null;                       // 0 = two players
-const isBotTurn = () => botSide !== 0 && !Game.state.over && !Game.state.pending && Game.state.turn === botSide;
+const isBotTurn = () => botSide !== 0 && !Game.state.over && Game.state.turn === botSide;
+const canBell = () => phase === "room" && !Game.state.over && !isBotTurn() && !handBusy;   // the bell is the pass button: always yours on your turn
+function ringBell() {   // human passes
+  if (!canBell() || endSeq) return;
+  clearTimeout(botTimer); ding(); bellRung = performance.now();
+  if (!Game.pass()) return;
+  if (!Game.state.over) say(pick(LINES.pass));
+  render();
+}
+function afterPlace(before, mover) {   // captures are live. The captured stones stay on the table as ghosts until the placing hand has finished, then a hand carries them off.
+  const s = Game.state; if (!s.caught) return;
+  capSfx(s.caught); say(pick(LINES.cap));
+  const after = s.cells, caps = []; for (let i = 0; i < NC; i++) if (before[i] && !after[i]) caps.push(i);
+  if (!caps.length || matchMedia("(prefers-reduced-motion: reduce)").matches) return;
+  caps.forEach(i => ghost.set(i, before[i]));
+  H.done = () => { animateCaptures(before, after, 3 - mover); };
+}
 function scheduleBot() {
   clearTimeout(botTimer);
-  if (!isBotTurn() || handBusy || Game.full()) return;
+  if (!isBotTurn() || handBusy) return;
   botTimer = setTimeout(() => {
-    if (!isBotTurn() || Game.full()) return;
+    if (!isBotTurn() || handBusy) return;
     const m = Bot.choose(botSide);
-    handPlace(m.cell, () => { if (Game.play(m.cell)) { thud(true); if (Math.random() < .4) say(pick(LINES.bot)); if (Game.full()) say(pick(LINES.full)); } render(); });
+    if (m.pass) { ding(); bellRung = performance.now(); if (Game.pass()) { if (!Game.state.over) say(pick(LINES.dpass)); render(); } return; }
+    handPlace(m.cell, () => { const before = Game.state.cells.slice(), mover = Game.state.turn;
+      if (Game.play(m.cell)) { thud(true); afterPlace(before, mover); if (!Game.state.caught && Math.random() < .4) say(pick(LINES.bot)); if (Game.full()) say(pick(LINES.full)); } render(); });
   }, 1100);
 }
 
 /* ---------- 2D layer: the board is drawn as pixel art on a small canvas ---------- */
-const BW = 176, TILE = 16, SECW = 48, GAP = 4, BX = 12, BY = 12, STEP = SECW + GAP;
+const TILE = 16, GAP = 4, BX = 12, BY = 12;
+let GN = 3, GD = 9, NC = 81, SECW = 48, STEP = 52, FIELD = 152, BW = 176;   // 3x3 table by default; setGeo(4) switches to the 4x4 table (16x16 points)
 const C = { bg: "#150b0e", plate: "#5a3b28", cell: "#3b2518", line: "#1c110b", frame: "#6a1c1c",
   blk: "#121218", blkHi: "#5a5a6e", wht: "#efe6cf", whtSh: "#a79d83", red: "#e43b44", dimred: "#7a2330", grn: "#63c74d" };
 const bc = document.createElement("canvas"); bc.width = bc.height = BW;
 const g = bc.getContext("2d"); g.imageSmoothingEnabled = false;
-const cellXY = i => { const r = Math.floor(i / 9), c = i % 9;
-  return { x: BX + Math.floor(c / 3) * STEP + (c % 3) * TILE, y: BY + Math.floor(r / 3) * STEP + (r % 3) * TILE }; };
+function setGeo(n) {
+  GN = n; GD = n * n; NC = GD * GD; SECW = n * TILE; STEP = SECW + GAP; FIELD = n * SECW + (n - 1) * GAP; BW = 2 * BX + FIELD;
+  bc.width = bc.height = BW; g.imageSmoothingEnabled = false;
+}
+const cellXY = i => { const r = Math.floor(i / GD), c = i % GD;
+  return { x: BX + Math.floor(c / GN) * STEP + (c % GN) * TILE, y: BY + Math.floor(r / GN) * STEP + (r % GN) * TILE }; };
 function cellAt(x, y) {
   const px = x - BX, py = y - BY; if (px < 0 || py < 0) return -1;
-  const sc = Math.floor(px / STEP), sr = Math.floor(py / STEP); if (sc > 2 || sr > 2) return -1;
+  const sc = Math.floor(px / STEP), sr = Math.floor(py / STEP); if (sc > GN - 1 || sr > GN - 1) return -1;
   const ix = px - sc * STEP, iy = py - sr * STEP; if (ix >= SECW || iy >= SECW) return -1;
-  return (sr * 3 + Math.floor(iy / TILE)) * 9 + sc * 3 + Math.floor(ix / TILE);
+  return (sr * GN + Math.floor(iy / TILE)) * GD + sc * GN + Math.floor(ix / TILE);
 }
 const rect = (x, y, w, h, col) => { g.fillStyle = col; g.fillRect(x, y, w, h); };
 function disc(cx, cy, r, v, dither) {
@@ -427,24 +467,20 @@ function disc(cx, cy, r, v, dither) {
 let hover = -1, view = { active: Array(9).fill(false), sc: null, p: 0 }, lastDraw = 0;
 function drawBoard(t) {
   if (!view.sc) return;
-  const s = Game.state, blinkOn = ((t / 400) | 0) % 2 === 0;
+  const s = Game.state, blinkOn = ((t / 400) | 0) % 2 === 0, NS = GN * GN;
   rect(0, 0, BW, BW, C.bg);
-  rect(BX - 4, BY - 4, 152 + 8, 152 + 8, C.frame); rect(BX - 3, BY - 3, 152 + 6, 152 + 6, "#000");
-  for (let k = 0; k < 9; k++) {
-    const sx = BX + (k % 3) * STEP, sy = BY + Math.floor(k / 3) * STEP;
+  rect(BX - 4, BY - 4, FIELD + 8, FIELD + 8, C.frame); rect(BX - 3, BY - 3, FIELD + 6, FIELD + 6, "#000");
+  for (let k = 0; k < NS; k++) {
+    const sx = BX + (k % GN) * STEP, sy = BY + Math.floor(k / GN) * STEP;
     rect(sx, sy, SECW, SECW, C.plate);
-    for (let i = 0; i < 9; i++) { const x = sx + (i % 3) * TILE, y = sy + Math.floor(i / 3) * TILE;
+    for (let i = 0; i < NS; i++) { const x = sx + (i % GN) * TILE, y = sy + Math.floor(i / GN) * TILE;
       rect(x, y, TILE, TILE, C.line); rect(x, y, TILE - 1, TILE - 1, C.cell); }
   }
-  for (let i = 0; i < 81; i++) if (Game.legal(i) && !isBotTurn()) { const p = cellXY(i); rect(p.x + 7, p.y + 7, 2, 2, "#8b6b4a"); }
-  for (let k = 0; k < 9; k++) if (view.active[k]) {
-    const sx = BX + (k % 3) * STEP, sy = BY + Math.floor(k / 3) * STEP, col = blinkOn ? C.red : C.dimred;
+  for (let i = 0; i < NC; i++) if (Game.legal(i) && !isBotTurn()) { const p = cellXY(i); rect(p.x + 7, p.y + 7, 2, 2, "#8b6b4a"); }
+  for (let k = 0; k < NS; k++) if (view.active[k]) {
+    const sx = BX + (k % GN) * STEP, sy = BY + Math.floor(k / GN) * STEP, col = blinkOn ? C.red : C.dimred;
     rect(sx - 1, sy - 1, SECW + 2, 1, col); rect(sx - 1, sy + SECW, SECW + 2, 1, col);
     rect(sx - 1, sy, 1, SECW, col); rect(sx + SECW, sy, 1, SECW, col);
-  }
-  for (let i = 0; i < 81; i++) {
-    const v = s.cells[i]; if (!v) continue; const p = cellXY(i);
-    /* stones are 3D meshes now */
   }
   if (s.last !== null && s.cells[s.last] && blinkOn) {
     const p = cellXY(s.last);
@@ -455,7 +491,6 @@ function drawBoard(t) {
     const p = cellXY(hover);
     rect(p.x, p.y, TILE - 1, 1, C.grn); rect(p.x, p.y + TILE - 2, TILE - 1, 1, C.grn);
     rect(p.x, p.y, 1, TILE - 1, C.grn); rect(p.x + TILE - 2, p.y, 1, TILE - 1, C.grn);
-
   }
   for (let n = 0; n < 3; n++) if (Math.random() < .25) rect(0, Math.floor(Math.random() * BW), BW, 1, "rgba(0,0,0,.35)");   // static
 }
@@ -522,7 +557,7 @@ const quill = new THREE.Mesh(new THREE.CylinderGeometry(.03, .05, 2.2, 5), std({
 [[-6.2, 1.5, .3], [-6.3, 1.9, -.2]].forEach(([x, z, r]) => { const pp = new THREE.Mesh(new THREE.BoxGeometry(2.2, .03, 3), std({ color: 0xcdbd96, roughness: .95 })); pp.position.set(x, .075, z); pp.rotation.y = r; pp.receiveShadow = true; scene.add(pp); });
 const frame = new THREE.Mesh(new THREE.BoxGeometry(10.2, .22, 10.2), std({ color: 0x1a0c0c, roughness: .7 }));
 frame.position.set(0, .11, 1.2); frame.castShadow = frame.receiveShadow = true; scene.add(frame);
-const tex = new THREE.CanvasTexture(bc); tex.magFilter = tex.minFilter = THREE.NearestFilter; tex.generateMipmaps = false; tex.encoding = THREE.sRGBEncoding;
+let tex = new THREE.CanvasTexture(bc); tex.magFilter = tex.minFilter = THREE.NearestFilter; tex.generateMipmaps = false; tex.encoding = THREE.sRGBEncoding;
 const boardMesh = new THREE.Mesh(new THREE.PlaneGeometry(9.6, 9.6), new THREE.MeshBasicMaterial({ map: tex }));
 boardMesh.rotation.x = -Math.PI / 2; boardMesh.position.set(0, .225, 1.2); scene.add(boardMesh);
 
@@ -584,19 +619,29 @@ function aim(e) {
   mouse.x = ndc.x; mouse.y = ndc.y; ray.setFromCamera(ndc, camera);
   const hit = ray.intersectObject(boardMesh)[0];
   hover = hit ? cellAt(Math.floor(hit.uv.x * BW), Math.floor((1 - hit.uv.y) * BW)) : -1;
-  bellHover = Game.canRing() && ray.intersectObject(bellG, true).length > 0; if (bellHover) hover = -1;
+  bellHover = canBell() && ray.intersectObject(bellG, true).length > 0; if (bellHover) hover = -1;
   renderer.domElement.style.cursor = bellHover ? "pointer" : hover >= 0 && Game.legal(hover) && !isBotTurn() ? "crosshair" : "default";
 }
 renderer.domElement.addEventListener("pointermove", e => phase === "room" ? aim(e) : hallAim(e));
-renderer.domElement.addEventListener("pointerdown", e => { if (phase !== "room") { hallClick(e); return; } aim(e); if (bellHover) { ringBell(); return; } if (hover >= 0 && !isBotTurn() && !handBusy && Game.legal(hover)) { const c = hover; handPlace(c, () => { if (Game.play(c)) { thud(false); if (Game.full()) say(pick(LINES.full)); render(); } }); } });
+renderer.domElement.addEventListener("pointerdown", e => { if (phase !== "room") { hallClick(e); return; } aim(e); if (bellHover) { ringBell(); return; } if (hover >= 0 && !isBotTurn() && !handBusy && Game.legal(hover)) { const c = hover; handPlace(c, () => { const before = Game.state.cells.slice(), mover = Game.state.turn; if (Game.play(c)) { thud(false); afterPlace(before, mover); if (Game.full()) say(pick(LINES.full)); render(); } }); } });
 
 // Dread: flicker, blackouts, heartbeat, the dealer leaning in as the board fills
 let blinkAt = 3000, blackoutUntil = 0, nextBeat = 2500, lightsOut = false, spotLevel = 1.3, introStart = null, endAnim = null;
 // 3D Go stones, and the shadowy hand that places them
 function cellWorld(i) { const p = cellXY(i); return new THREE.Vector3(((p.x + 7.5) / BW - .5) * 9.6, .225, 1.2 + ((p.y + 7.5) / BW - .5) * 9.6); }
 const stoneG = new THREE.SphereGeometry(.36, 10, 6), stoneM = [null, std({ color: 0x0b0b10, roughness: .25, flatShading: true }), std({ color: 0xefe6cf, roughness: .5, flatShading: true })];
-const stones = Array.from({ length: 81 }, (_, i) => { const m = new THREE.Mesh(stoneG, stoneM[1]), w = cellWorld(i);
-  m.position.set(w.x, .385, w.z); m.scale.set(1, .45, 1); m.castShadow = m.receiveShadow = true; m.visible = false; m.userData = { v: 0, t0: 0 }; scene.add(m); return m; });
+let SK = 1, stones = [];   // SK: stone size (the 4x4 table has smaller cells, so smaller stones)
+const stoneY = () => .225 + .16 * SK;
+function buildStones() {
+  stones.forEach(m => scene.remove(m)); SK = GN === 4 ? .6 : 1;
+  stones = Array.from({ length: NC }, (_, i) => { const m = new THREE.Mesh(stoneG, stoneM[1]), w = cellWorld(i);
+    m.position.set(w.x, stoneY(), w.z); m.scale.set(SK, .45 * SK, SK); m.castShadow = m.receiveShadow = true; m.visible = false; m.userData = { v: 0, t0: 0 }; scene.add(m); return m; });
+}
+function rebuildBoardTex() {   // the board canvas changes size with the table
+  tex.dispose(); tex = new THREE.CanvasTexture(bc); tex.magFilter = tex.minFilter = THREE.NearestFilter; tex.generateMipmaps = false; tex.encoding = THREE.sRGBEncoding;
+  boardMesh.material.map = tex; boardMesh.material.needsUpdate = true;
+}
+buildStones();
 // The dealer's hands: two arms hang from his shoulder sockets, bend at the elbow, and end in jointed clawed hands. His left hand deals black, his right deals white.
 const skin = std({ color: 0x151012, roughness: .55, flatShading: true, emissive: 0x1c0509, emissiveIntensity: .6 }),
   nailM = std({ color: 0x8a7a62, roughness: .4, flatShading: true }),
@@ -630,6 +675,8 @@ const BOWL = [null, new THREE.Vector3(6.5, .62, -3), new THREE.Vector3(-6.5, .62
 [1, 2].forEach(v => { const b = BOWL[v];   // a bowl of stones on each side of the desk
   add(new THREE.CylinderGeometry(.75, .5, .42, 10), std({ color: 0x3a2412, roughness: .6, flatShading: true }), b.x, .21, b.z, 1);
   add(new THREE.SphereGeometry(.6, 8, 5), stoneM[v], b.x, .42, b.z, 1).scale.y = .45; });
+const CH_SCALE = 1.2, REST_SCALE = .8;   // stone size factors; 1.2 still fits inside a cell on both tables
+const stoneMC = [null, std({ color: 0x2b2208, roughness: .25, flatShading: true, emissive: 0x8a6400, emissiveIntensity: .6 }), std({ color: 0xfff0b8, roughness: .4, flatShading: true, emissive: 0xb08410, emissiveIntensity: .55 })];   // Champion Chain stones glow gold
 const heldStone = new THREE.Mesh(stoneG, stoneM[1]); heldStone.scale.set(1, .45, 1); heldStone.visible = false; scene.add(heldStone);
 const ring = new THREE.Mesh(new THREE.RingGeometry(.3, .4, 24), new THREE.MeshBasicMaterial({ color: 0xe43b44, transparent: true, opacity: 0, depthWrite: false, side: THREE.DoubleSide })); ring.rotation.x = -Math.PI / 2; scene.add(ring);
 let handBusy = false, ringT = -1e9, lean = REST_LEAN; const ringAt = new THREE.Vector3(), H = { on: false }, D = { on: false, hit: false }, ease = x => x * x * (3 - 2 * x), clamp01 = x => Math.max(0, Math.min(1, x));
@@ -658,7 +705,7 @@ function pose(h, W, yaw, tilt, curl, grip, spread, scl, S, t) {
   h.shadow.material.opacity = .45 * (1 - clamp01((W.y - .4) / 2.5)); h.shadow.position.set(W.x * 1.08, .24, W.z + (W.z - 4) * .12); h.shadow.scale.set(1.1 * scl, .8 * scl, 1);
 }
 function makePlan(h, S, T, v, hs) {   // waypoints (ms): lift off the desk, go to the bowl, pinch a stone, carry it, set it down on the exact cell, release, withdraw
-  const B = BOWL[v], Tt = new THREE.Vector3(T.x, .385, T.z), up = (P, y) => P.clone().add(new THREE.Vector3(0, y, 0));
+  const B = BOWL[v], Tt = new THREE.Vector3(T.x, stoneY(), T.z), up = (P, y) => P.clone().add(new THREE.Vector3(0, y, 0));
   const wp = (t, P, tilt, curl, grip, spread, arc) => { const yaw = Math.atan2(P.x - S.x, P.z - S.z); return { t, W: P.clone().sub(pinch(h, hs, tilt, yaw)), yaw, tilt, curl, grip, spread, arc: arc || 0 }; };
   const back = { t: 2950, W: restW(h), yaw: rYaw(h), tilt: .06, curl: .22, grip: .5, spread: .1, arc: 0 };
   return [{ t: 0, W: restW(h), yaw: rYaw(h), tilt: .06, curl: .22, grip: .5, spread: .1, arc: .7 },
@@ -679,7 +726,7 @@ function makeRemovePlan(h, S, v, list, hs) {
   const wp = (t, P, tilt, curl, grip, spread, arc) => { const yaw = Math.atan2(P.x - S.x, P.z - S.z); return { t, W: P.clone().sub(pinch(h, hs, tilt, yaw)), yaw, tilt, curl, grip, spread, arc: arc || 0 }; };
   const plan = [{ t: 0, W: restW(h), yaw: rYaw(h), tilt: .06, curl: .22, grip: .5, spread: .1, arc: .7 }], ev = []; let t = 0;
   list.forEach((cell, n) => {
-    const T = cellWorld(cell), Tt = new THREE.Vector3(T.x, .385, T.z), tp = { cell, T };
+    const T = cellWorld(cell), Tt = new THREE.Vector3(T.x, stoneY(), T.z), tp = { cell, T };
     t += (n ? 600 : 750) * f; plan.push(wp(t, up(Tt, 1.6), .3, .12, 0, .3, n ? .8 : 0));   // reach over the stone
     t += 330 * f; plan.push(wp(t, Tt, .32, .12, 0, .3));                                   // lower the open hand onto it
     t += 200 * f; plan.push(wp(t, Tt, .32, .3, 1, .1)); tp.tp = t;                         // pinch: the stone leaves the table
@@ -699,7 +746,7 @@ function removeStones(v, list, done) {
   heldStone.material = stoneM[v];
 }
 function animateCaptures(before, after, firstVictim) {   // resolves when every captured stone has been carried off the table
-  const caps = []; for (let i = 0; i < 81; i++) if (before[i] && !after[i]) caps.push(i);
+  const caps = []; for (let i = 0; i < NC; i++) if (before[i] && !after[i]) caps.push(i);
   if (!caps.length || matchMedia("(prefers-reduced-motion: reduce)").matches) return Promise.resolve();
   caps.forEach(i => ghost.set(i, before[i]));
   const order = (list, v) => { const o = [], left = list.slice(); let at = BOWL[v];
@@ -714,7 +761,7 @@ function handFrame(t) {
   const rk = (t - ringT) / 700; ring.material.opacity = rk < 1 ? .8 * (1 - rk) : 0; if (rk < 1) { ring.position.set(ringAt.x, .245, ringAt.z); ring.scale.setScalar(1 + rk * 4); }
   body.rotation.x = lean; dealer3.updateMatrixWorld(true);
   const SH = [1, -1].map(s => body.localToWorld(new THREE.Vector3(s * SHO.x, SHO.y, 0))), hs = HS();
-  let leanT = REST_LEAN + Math.sin(t * .0006) * .015; heldStone.visible = false;
+  let leanT = REST_LEAN + Math.sin(t * .0006) * .015; heldStone.visible = false; heldStone.scale.set(SK, .45 * SK, SK);
   hands.forEach((h, i) => {
     const S = SH[i];
     if (D.on) {   // the death: both hands rise with spread claws, then lunge at the screen and close
@@ -854,7 +901,7 @@ function frame3d(t) {
   dealer3.position.z += ((endAnim === "lose" ? 4.5 : endAnim === "win" ? -17 : -9.4 + p * .4) - dealer3.position.z) * (endAnim === "lose" ? .07 : .02);
   dealer3.scale.setScalar(dealer3.scale.x + ((endAnim === "lose" ? DS * 1.6 : DS) - dealer3.scale.x) * .05);
   head.rotation.x += ((endAnim === "win" ? .6 : endAnim === "lose" ? -.2 : p * .2 + (H.on ? .2 : 0) - lean * .45) - head.rotation.x) * .03; head.position.y = 5.0 + Math.sin(t * .0012) * .05;
-  const goal = H.on ? Math.max(-.5, Math.min(.5, H.T.x / 6)) : hover >= 0 ? Math.max(-.45, Math.min(.45, (cellXY(hover).x - 88) / 88 * .5)) : 0;
+  const goal = H.on ? Math.max(-.5, Math.min(.5, H.T.x / 6)) : hover >= 0 ? Math.max(-.45, Math.min(.45, (cellXY(hover).x - BW / 2) / (BW / 2) * .5)) : 0;
   head.rotation.y += (goal - head.rotation.y) * .05;
   const gl = over ? (endAnim === "win" ? .35 : endAnim === "lose" ? 3.4 : 2.2) : 1 + p * .8; eyeLight.intensity += ((over ? (endAnim === "win" ? .15 : endAnim === "lose" ? 4 : 1.6) : .5 + p * .6) - eyeLight.intensity) * .05;
   eyes.forEach(e => { e.scale.set(gl, t > blinkAt && t < blinkAt + 130 ? .1 : gl, gl); });
@@ -864,25 +911,28 @@ function frame3d(t) {
   camera.lookAt(0, 1.6, -3);
   for (let i = 0; i < 120; i++) { dp[i * 3 + 1] += endAnim === "win" ? .03 : -.004; if (dp[i * 3 + 1] < 0) dp[i * 3 + 1] = 12; if (dp[i * 3 + 1] > 12) dp[i * 3 + 1] = 0; dp[i * 3] += Math.sin(t * .0003 + i) * .002; }
   dustG.attributes.position.needsUpdate = true;
-  { const cells = Game.state.cells, cnt = view.sc ? view.sc.counted : null;
-    for (let i = 0; i < 81; i++) { const m = stones[i], v = ghost.size && ghost.has(i) ? ghost.get(i) : cells[i], u = m.userData;
-      if (v !== u.v) { u.v = v; u.t0 = t - 1e4; if (v) m.material = stoneM[v]; }
+  { const cells = Game.state.cells, ch = view.sc ? view.sc.flag : null;
+    for (let i = 0; i < stones.length; i++) { const m = stones[i], v = ghost.size && ghost.has(i) ? ghost.get(i) : cells[i], u = m.userData;
+      const c = !!(v && ch && ch[i] && !(ghost.size && ghost.has(i)));
+      if (v !== u.v) { u.v = v; u.t0 = t - 1e4; }
+      if (v && (v !== u.mv || c !== u.c)) { u.mv = v; u.c = c; m.material = (c ? stoneMC : stoneM)[v]; }
       m.visible = !!v; if (!v) continue;
-      const k = Math.min(1, (t - u.t0) / 260), s = cnt && !cnt[i] ? .68 : 1;
-      const bz = Math.max(0, 1 - (t - u.t0 - 260) / 200); m.position.y = .385 + (1 - k) * (1 - k) * .9 + Math.sin(bz * Math.PI) * .07; m.scale.set(s, .45 * s, s); } }
+      const k = Math.min(1, (t - u.t0) / 260), s = c ? CH_SCALE : REST_SCALE;   // Champion Chain stones (both colours) are bigger, every other stone smaller
+      const bz = Math.max(0, 1 - (t - u.t0 - 260) / 200); m.position.y = .225 + .16 * SK * s + (1 - k) * (1 - k) * .9 + Math.sin(bz * Math.PI) * .07; m.scale.set(s * SK, .45 * s * SK, s * SK); } }
   { const k = (t - bellRung) / 1400, w = k < 1 ? Math.exp(-4 * k) * Math.sin(k * 60) : 0;   // the bell shivers after it is rung
     bellDome.position.y = k < .08 ? -.12 * (k / .08) : 0; bellDome.rotation.z = w * .12; bellDome.rotation.x = w * .08;
-    bellG.visible = phase === "room" && Game.canRing(); bellM.emissiveIntensity = bellG.visible ? (bellHover ? 1.1 : .5 + .4 * Math.sin(t * .008)) : 0; }
+    bellG.visible = phase === "room" && !Game.state.over; bellM.emissiveIntensity = !bellG.visible ? 0 : !canBell() ? .12 : bellHover ? 1.1 : .5 + .4 * Math.sin(t * .008); }
   handFrame(t);
   renderer.render(scene, camera);
 }
 requestAnimationFrame(frame3d);
 
 /* ---------- Leaderboard: saved in this browser (localStorage), one row per signed name ---------- */
-const LB_KEY = "ultimateGoToeBoard";
+const LB_KEY = "goToeBoardV4-";
 let playerName = "", lastRes = null;
-const lbLoad = () => { try { const a = JSON.parse(localStorage.getItem(LB_KEY)); return Array.isArray(a) ? a : []; } catch (e) { return []; } };
-const lbSave = a => { try { localStorage.setItem(LB_KEY, JSON.stringify(a)); } catch (e) {} };
+const lbKey = m => LB_KEY + (m === 4 ? "4x4" : "3x3");   // each board size has its own table
+const lbLoad = (m = Game.mode) => { try { const a = JSON.parse(localStorage.getItem(lbKey(m))); return Array.isArray(a) ? a : []; } catch (e) { return []; } };
+const lbSave = (a, m = Game.mode) => { try { localStorage.setItem(lbKey(m), JSON.stringify(a)); } catch (e) {} };
 function lbRecord(s) {   // called once when a game against the dealer ends
   if (!botSide || !s.over) return;
   const me = 3 - botSide, mine = s.over["a" + me], theirs = s.over["a" + botSide], nm = playerName || "Stranger";
@@ -892,8 +942,8 @@ function lbRecord(s) {   // called once when a game against the dealer ends
   r.top = Math.max(r.top, mine); r.margin = Math.max(r.margin, mine - theirs);
   lbSave(rows); lastRes = { name: nm, mine, theirs, kind: mine > theirs ? "YOU WIN" : mine < theirs ? "THE DEALER WINS" : "STALEMATE" };
 }
-function lbHTML(showRes, title) {
-  const rows = lbLoad().sort((a, b) => b.w - a.w || b.margin - a.margin || a.l - b.l).slice(0, 10), me = (playerName || "").toLowerCase();
+function lbHTML(showRes, title, m = Game.mode) {
+  const rows = lbLoad(m).sort((a, b) => b.w - a.w || b.margin - a.margin || a.l - b.l).slice(0, 10), me = (playerName || "").toLowerCase();
   const head = showRes && lastRes ? `${lastRes.kind} ${lastRes.mine} : ${lastRes.theirs}` : title || "LEADERBOARD";
   const esc = t => String(t).replace(/[&<>"]/g, c => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;" }[c]));
   return `<h3>${head}</h3>` + (rows.length ? `<table><tr><th>#</th><th>Name</th><th>W</th><th>L</th><th>D</th><th>Best</th></tr>` +
@@ -905,15 +955,16 @@ function lbHTML(showRes, title) {
    exactly as before and the board falls back to the scores saved on this device. */
 const escHTML = t => String(t).replace(/[&<>"']/g, c => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;", "'": "&#39;" }[c]));
 const Online = (() => {
+  const RULES = 4;   // rulebook version: games saved under other rules can no longer be replayed by the server
   const PEND = "togoe.pendingGame";   // a finished game waiting to be submitted (survives a reload)
   const URL_ = String(TOGOE_CONFIG.SUPABASE_URL || ""), KEY_ = String(TOGOE_CONFIG.SUPABASE_ANON_KEY || "");
   const configured = /^https?:\/\/[^ ]+$/.test(URL_) && !!KEY_ && !/YOUR-/.test(URL_ + KEY_);
-  const S = { mode: "loading", why: "", sb: null, user: null, profile: null, loaded: false, tab: "global",
+  const S = { lbMode: 3, bd: { 3: { rows: [], state: "idle", err: "" }, 4: { rows: [], state: "idle", err: "" } }, mode: "loading", why: "", sb: null, user: null, profile: null, loaded: false, tab: "global",
     board: [], boardState: "idle", boardErr: "", sub: { state: "idle", msg: "" }, err: "", nameErr: "", draft: "",
     editing: false, confirm: false, busy: false, returned: false,
     authTab: "signin", authUser: "", authErr: "", authBusy: false, wantName: "" };
 
-  const pending = () => { try { const p = JSON.parse(localStorage.getItem(PEND)); return p && typeof p.game_id === "string" && Array.isArray(p.moves) ? p : null; } catch (e) { return null; } };
+  const pending = () => { try { const p = JSON.parse(localStorage.getItem(PEND)); return p && p.rules === RULES && typeof p.game_id === "string" && Array.isArray(p.moves) ? p : null; } catch (e) { return null; } };
   const setPending = p => { try { p ? localStorage.setItem(PEND, JSON.stringify(p)) : localStorage.removeItem(PEND); } catch (e) {} };
   const inProgress = () => MoveLog.moves.length > 0 && !Game.state.over;
   const MSG = { username_taken: "That name is already taken.", invalid_username: "Use 2-14 characters: letters, numbers, spaces, _ . -",
@@ -923,7 +974,7 @@ const Online = (() => {
     "Password should be": "Password must be at least 6 characters.", "signups not allowed": "New accounts are switched off right now.",
     "Email signups are disabled": "New accounts are switched off right now.", "Email logins are disabled": "Sign-in is switched off right now.",
     "Email not confirmed": "Sign-up needs a one-time Supabase setting change (turn off Confirm email).",
-    "email rate limit": "Too many attempts. Wait a few minutes and try again.", "over_request_rate_limit": "Too many attempts. Wait a few minutes and try again." };
+    "Could not find the function": "The leaderboard is not set up on the server yet.", "email rate limit": "Too many attempts. Wait a few minutes and try again.", "over_request_rate_limit": "Too many attempts. Wait a few minutes and try again." };
   const friendly = e => { const m = String((e && (e.message || e.error)) || e || "");
     for (const k in MSG) if (m.includes(k)) return MSG[k];
     if (/email address.*invalid|invalid.*email/i.test(m)) return "Sign-up address was refused. Change LOGIN_DOMAIN in the page config (see DEPLOY.md).";
@@ -939,12 +990,12 @@ const Online = (() => {
     try { const { data, error } = await S.sb.rpc("get_my_profile"); if (error) throw error; S.profile = (Array.isArray(data) ? data[0] : data) || null; S.err = ""; }
     catch (e) { S.err = friendly(e); }
   }
-  let boardReq = 0;
-  async function loadBoard() {
-    if (!S.sb) return; const my = ++boardReq; S.boardState = "loading"; renderBoards();
-    try { const { data, error } = await S.sb.rpc("get_leaderboard", { p_limit: 10 }); if (my !== boardReq) return; if (error) throw error;
-      S.board = data || []; S.boardState = S.board.length ? "ok" : "empty"; S.boardErr = ""; }
-    catch (e) { if (my !== boardReq) return; S.boardState = "error"; S.boardErr = friendly(e); }
+  const boardReq = { 3: 0, 4: 0 };
+  async function loadBoard(m = S.lbMode) {   // each board size has its own global leaderboard
+    if (!S.sb) return; const my = ++boardReq[m], B = S.bd[m]; B.state = "loading"; renderBoards();
+    try { const { data, error } = await S.sb.rpc("get_leaderboard_gotoe", { p_size: m, p_limit: 10 }); if (my !== boardReq[m]) return; if (error) throw error;
+      B.rows = data || []; B.state = B.rows.length ? "ok" : "empty"; B.err = ""; }
+    catch (e) { if (my !== boardReq[m]) return; B.state = "error"; B.err = friendly(e); }
     renderBoards();
   }
 
@@ -1008,16 +1059,17 @@ const Online = (() => {
   function gameOver(s) {   // called exactly once per finished game against the dealer
     if (!botSide || !s.over) return;
     if (S.mode === "off") { S.sub = { state: "offline" }; renderAll(); return; }
-    setPending({ game_id: MoveLog.id, moves: MoveLog.moves.slice(), ts: Date.now() });
+    setPending({ game_id: MoveLog.id, moves: MoveLog.moves.slice(), mode: MoveLog.mode, rules: RULES, ts: Date.now() });
+    S.lbMode = MoveLog.mode === 4 ? 4 : 3;
     S.sub = { state: "pending" };
     if (S.mode === "in") submitPending(); else renderAll();
   }
   async function submitPending() {
     const p = pending(); if (!p || S.busy || S.mode !== "in") return;
     if (!S.profile || !S.profile.username) { S.sub = { state: "pending" }; renderAll(); return; }
-    S.busy = true; S.sub = { state: "sending" }; renderAll();
+    S.busy = true; S.sub = { state: "sending" }; S.lbMode = p.mode === 4 ? 4 : 3; renderAll();
     try {
-      const { data, error } = await S.sb.functions.invoke("submit-score", { body: { game_id: p.game_id, moves: p.moves } });
+      const { data, error } = await S.sb.functions.invoke("submit-score", { body: { game_id: p.game_id, moves: p.moves, mode: p.mode === 4 ? 4 : 3 } });
       if (error) {
         const j = await errBody(error);
         if (j && j.error === "duplicate_game") { setPending(null); S.sub = { state: "dup" }; }
@@ -1032,15 +1084,14 @@ const Online = (() => {
   /* ---------- rendering ---------- */
   const $q = id => document.getElementById(id);
   const boardTable = title => {
-    let h = `<h3>${title}</h3>`;
+    const B = S.bd[S.lbMode], m = S.lbMode; let h = `<h3>${title}</h3>`;
     if (S.mode === "off") return h + `<div class="empty">${escHTML(S.why)}</div>`;
-    if (S.boardState === "loading" || S.boardState === "idle") return h + `<div class="empty">Summoning the ledger...</div>`;
-    if (S.boardState === "error") return h + `<div class="err">${escHTML(S.boardErr)}</div><button class="ctl" data-act="reload">RETRY</button>`;
-    if (S.boardState === "empty") return h + `<div class="empty">Nobody has signed the ledger yet. Finish a game and be the first.</div>`;
+    if (B.state === "loading" || B.state === "idle") return h + `<div class="empty">Summoning the ledger...</div>`;
+    if (B.state === "error") return h + `<div class="err">${escHTML(B.err)}</div><button class="ctl" data-act="reload">RETRY</button>`;
+    if (B.state === "empty") return h + `<div class="empty">Nobody has signed the ledger yet. Finish a game and be the first.</div>`;
     const row = r => `<tr class="${r.is_me ? "me" : ""}" title="Best margin ${r.best_margin == null ? "-" : (r.best_margin > 0 ? "+" : "") + r.best_margin}"><td>${r.rank}</td><td>${escHTML(r.username)}</td><td>${r.wins}</td><td>${r.losses}</td><td>${r.draws}</td><td>${r.best_score}</td></tr>`;
-    h += `<table><tr><th>#</th><th>Name</th><th>W</th><th>L</th><th>D</th><th>Best</th></tr>` + S.board.map(row).join("");
-    const me = S.profile; if (me && me.rank && Number(me.rank) > S.board.length && !S.board.some(r => r.is_me))
-      h += `<tr class="gap"><td colspan="6">...</td></tr>` + row({ rank: me.rank, username: me.username, wins: me.wins, losses: me.losses, draws: me.draws, best_score: me.best_score, best_margin: me.best_margin, is_me: true });
+    let prev = 0;
+    h += `<table><tr><th>#</th><th>Name</th><th>W</th><th>L</th><th>D</th><th>Best</th></tr>` + B.rows.map(r => { const gap = prev && Number(r.rank) > prev + 1 ? `<tr class="gap"><td colspan="6">...</td></tr>` : ""; prev = Number(r.rank); return gap + row(r); }).join("");
     return h + `</table>`;
   };
   const signInBtn = () => `<button class="ctl" data-act="signin">SIGN IN / CREATE ACCOUNT</button>`;
@@ -1052,8 +1103,9 @@ const Online = (() => {
   function renderBoards() {
     const box = $q("lb2"); if (box) {
       const tab = (k, t) => `<button class="ctl tab${S.tab === k ? " on" : ""}" data-act="tab-${k}">${t}</button>`;
-      box.innerHTML = `<div class="tabs">${tab("global", "GLOBAL")}${tab("local", "THIS DEVICE")}</div>` +
-        (S.tab === "local" ? lbHTML(false, "THIS DEVICE") : boardTable("GLOBAL TOP 10") + boardFooter());
+      const mt = (m, t) => `<button class="ctl tab${S.lbMode === m ? " on" : ""}" data-act="mode-${m}">${t}</button>`, nmz = S.lbMode === 4 ? "4x4 HARD" : "3x3";
+      box.innerHTML = `<div class="tabs">${mt(3, "3x3")}${mt(4, "4x4 HARD")}</div><div class="tabs">${tab("global", "GLOBAL")}${tab("local", "THIS DEVICE")}</div>` +
+        (S.tab === "local" ? lbHTML(false, "THIS DEVICE - " + nmz, S.lbMode) : boardTable("GLOBAL TOP 10 - " + nmz) + boardFooter());
     }
     renderTag(); renderOver();
   }
@@ -1066,7 +1118,7 @@ const Online = (() => {
   }
   function renderOver() {
     const st = $q("submitStatus"), lb = $q("lb"); if (!st || !lb) return;
-    lb.innerHTML = S.mode === "off" ? lbHTML(true) : boardTable("GLOBAL TOP 10");
+    lb.innerHTML = S.mode === "off" ? lbHTML(true) : boardTable("GLOBAL TOP 10 - " + (S.lbMode === 4 ? "4x4 HARD" : "3x3"));
     const x = S.sub, p = pending(); let h = "";
     if (x.state === "idle") h = "";
     else if (x.state === "offline") h = `<span class="muted">Online leaderboard is offline. This score is saved on this device.</span>`;
@@ -1114,7 +1166,7 @@ const Online = (() => {
         `<div class="row"><button class="ctl" type="submit"${S.busy ? " disabled" : ""}>${S.busy ? "SAVING..." : "SAVE"}</button>${named ? `<button class="ctl" type="button" data-act="cancel">CANCEL</button>` : ""}</div></form>`;
     } else {
       h += `<div class="big">${escHTML(pr.username)}</div>` +
-        `<div class="muted">W ${pr.wins} &nbsp;L ${pr.losses} &nbsp;D ${pr.draws} &nbsp;BEST ${pr.best_score}${pr.rank ? ` &nbsp;RANK #${pr.rank}` : " &nbsp;UNRANKED"}</div>` + note +
+        `<div class="muted">Your results appear on the leaderboard (3x3 and 4x4 each have their own).</div>` + note +
         (S.nameErr ? `<div class="err">${escHTML(S.nameErr)}</div>` : "") +
         `<div class="row"><button class="ctl" data-act="edit">CHANGE NAME</button><button class="ctl" data-act="signout">SIGN OUT</button></div>`;
     }
@@ -1129,7 +1181,7 @@ const Online = (() => {
   function renderAll(force) { renderTag(); renderBoards(); renderAcct(force); }
 
   /* ---------- panels and events ---------- */
-  function openBoard() { $q("acctPanel").classList.remove("show"); $q("lbPanel").classList.add("show"); renderBoards(); if (S.sb && S.tab === "global") loadBoard(); }
+  function openBoard() { S.lbMode = Game.mode === 4 ? 4 : 3; $q("acctPanel").classList.remove("show"); $q("lbPanel").classList.add("show"); renderBoards(); if (S.sb && S.tab === "global") loadBoard(); }
   function openAcct() { $q("lbPanel").classList.remove("show"); $q("acctPanel").classList.add("show"); S.nameErr = ""; renderAcct(true); }
   const closeAll = () => { $q("lbPanel").classList.remove("show"); $q("acctPanel").classList.remove("show"); };
   function act(a) {
@@ -1144,6 +1196,7 @@ const Online = (() => {
     else if (a === "retryprofile") { loadProfile().then(() => renderAll(true)); }
     else if (a === "tab-global") { S.tab = "global"; renderBoards(); loadBoard(); }
     else if (a === "tab-local") { S.tab = "local"; renderBoards(); }
+    else if (a === "mode-3" || a === "mode-4") { S.lbMode = +a.slice(5); renderBoards(); if (S.tab === "global") loadBoard(); }
   }
   function wire() {
     $q("lbBtn").onclick = openBoard; $q("acctBtn").onclick = openAcct;
@@ -1195,8 +1248,8 @@ function onEnd(s) {
     else { t.textContent = "YOU LIVE"; sub.textContent = pick(["For now.", "The dealer is not smiling.", "The lights come back. Something else does not."]); }
     sub.textContent += `  Black ${s.over.a1} : White ${s.over.a2}`;
     { const o = s.over, me = botSide ? 3 - botSide : 1, op = 3 - me, g = (k, p) => o[k + p];
-      $("finalBox").innerHTML = `<h3>FINAL SCORE - ${o.rounds} ROUND${o.rounds === 1 ? "" : "S"}${o.why === "beaten" ? " - THE DEALER GOT AHEAD" : o.why === "bell" ? " - YOU STOPPED" : ""}</h3><table><tr><th></th><th>Connected</th><th>Prisoners</th><th>Komi</th><th>Total</th></tr>` +
-        [me, op].map((p, n) => `<tr class="${n === 0 ? "total" : ""}"><td>${who(p)}</td><td>${g("t", p)}</td><td>${g("p", p)}</td><td>${komiOf(p)}</td><td>${p === 1 ? o.a1 : o.a2}</td></tr>`).join("") + `</table>`; }
+      $("finalBox").innerHTML = `<h3>FINAL SCORE${o.dead1 + o.dead2 ? ` - ${o.dead1 + o.dead2} DEAD STONE${o.dead1 + o.dead2 === 1 ? "" : "S"} REMOVED` : ""}</h3><table><tr><th></th><th>Champion</th><th>Other</th><th>Prisoners</th><th>Komi</th><th>Total</th></tr>` +
+        [me, op].map((p, n) => `<tr class="${n === 0 ? "total" : ""}"><td>${who(p)}</td><td>${g("c", p)} x 2 = ${2 * g("c", p)}</td><td>${g("o", p)}</td><td>${g("p", p)}</td><td>${komiOf(p)}</td><td>${p === 1 ? o.a1 : o.a2}</td></tr>`).join("") + `</table>`; }
     Online.renderOver(); $("over").classList.add("show");
   }, kind === "lose" ? 2700 : 1100);
 }
@@ -1204,45 +1257,41 @@ function who(p) { return !botSide ? (p === 1 ? "BLACK" : "WHITE") : p === 3 - bo
 const komiOf = p => p === 2 ? Game.KOMI : 0;   // White (the second player) gets komi, as in Go
 const komiTxt = p => komiOf(p) ? ` + ${komiOf(p)} komi` : "";
 function render() {
-  const s = Game.state, nm = p => p === 1 ? "Black" : "White", sc = Game.score(), lv = Game.live(), ef = Game.effForced();
-  view = { sc, p: (sc.stones[1] + sc.stones[2]) / 81,
-    active: [...Array(9).keys()].map(k => !s.over && !Game.full() && ef === k) };
+  const s = Game.state, nm = p => p === 1 ? "Black" : "White", sc = Game.score(), lv = Game.live(), ef = Game.effForced(), NS = GN * GN, m4 = Game.mode === 4;
+  view = { sc, p: (sc.stones[1] + sc.stones[2]) / NC, active: [...Array(NS).keys()].map(k => !s.over && ef === k) };
   if (s.over) {
     $("turn").textContent = s.over.winner ? `${nm(s.over.winner)} wins` : "Draw";
-    $("dest").textContent = `Score: Black ${s.over.a1}, White ${s.over.a2} after ${s.over.rounds} round${s.over.rounds === 1 ? "" : "s"}.`;
+    $("dest").textContent = `Score: Black ${s.over.a1}, White ${s.over.a2}.`;
     $("note").textContent = "Game over. Reload to play again.";
   } else {
-    $("turn").textContent = s.pending ? "Bell rung: continue or end?" : Game.full() ? "Board full: ring the bell" : `${nm(s.turn)} to play`;
-    $("dest").textContent = Game.full() || s.pending ? "" : ef === null ? "Play in any section with space." : `Must play in section ${ef + 1} (${secNames[ef]}).`;
+    $("turn").textContent = Game.anyLegal() ? (s.passes === 1 ? `${nm(s.turn)}: play on or pass` : `${nm(s.turn)} to play`) : `${nm(s.turn)} has no legal move: pass`;
+    $("dest").textContent = !Game.anyLegal() ? "" : ef === null ? "Play in any section with space." : `Must play in section ${ef + 1}${secNames[ef] ? ` (${secNames[ef]})` : ""}.`;
     $("note").textContent = s.note;
   }
-  [1, 2].forEach(p => { $("st" + p).textContent = sc.stones[p]; $("te" + p).textContent = sc.terr[p]; $("bo" + p).textContent = s.pris[p]; $("ko" + p).textContent = komiOf(p); $("ar" + p).textContent = lv[p]; });
+  [1, 2].forEach(p => { $("st" + p).textContent = sc.stones[p]; $("te" + p).textContent = sc.champ[p]; $("bo" + p).textContent = s.pris[p]; $("ko" + p).textContent = komiOf(p); $("ar" + p).textContent = lv[p]; });
   const hud = $("hud"), me = botSide ? 3 - botSide : 1, op = 3 - me, n = sc.stones[1] + sc.stones[2];
   hud.style.display = phase === "room" && !s.over ? "block" : "none";
-  hud.innerHTML = `${who(me)} <b>${lv[me]}</b> &nbsp;&nbsp; ${who(op)} <b>${lv[op]}</b><div class="dim">${who(me)}: ${sc.terr[me]} connected + ${s.pris[me]} prisoners${komiTxt(me)}</div><div class="dim">${who(op)}: ${sc.terr[op]} connected + ${s.pris[op]} prisoners${komiTxt(op)}</div><div class="dim">round ${s.rounds + 1} | board ${n}/81 | ${Game.full() ? "the board is full: click the bell" : "be ahead at the bell to go on"}</div>`;
+  const line = p => `${who(p)}: ${sc.champ[p] ? `champion ${sc.champ[p]} x2 + ` : ""}${sc.oth[p]} stones + ${s.pris[p]} prisoners${komiTxt(p)}`;
+  const tail = s.passes === 1 ? (s.turn === me ? "the dealer passed: ring the bell to end the game, or play on" : "you passed: the dealer may play on or pass") : (!Game.anyLegal() && s.turn === me ? "no legal move: ring the bell" : "the bell passes; two passes in a row end the game");
+  hud.innerHTML = `<div class="dim">${m4 ? "4x4 HARD" : "3x3"} | live captures | champion chain x2</div>${who(me)} <b>${lv[me]}</b> &nbsp;&nbsp; ${who(op)} <b>${lv[op]}</b><div class="dim">${line(me)}</div><div class="dim">${line(op)}</div><div class="dim">board ${n}/${NC} | ${tail}</div>`;
   announceEnd(s); onEnd(s); scheduleBot();
 }
-async function ringBell() {   // "I am finished": resolve the board, the dealer's hand carries the captured stones away, score the round, then confirm
-  if (Game.state.over || endSeq || !Game.canRing()) return;
-  clearTimeout(botTimer); ding(); bellRung = performance.now();
-  const before = Game.state.cells.slice();
-  if (!Game.ring()) return;
-  const s = Game.state;
-  capSfx(s.caught); say(pick(LINES.sweep));
-  if (s.caught) { await wait(600); await animateCaptures(before, s.cells, s.turn); }   // s.turn: the side to move next has its weak groups taken first (see resolve)
-  if (s.over) { say(pick(LINES.beaten)); render(); return; }   // the dealer won the round: the run is over
-  const R = s.rs, me = botSide ? 3 - botSide : 1, op = 3 - me, plural = (n, t) => `${n} ${t}${n === 1 ? "" : "s"}`;
-  const line = p => `${who(p)} ${R.area[p]} (${R.terr[p]} connected + ${plural(R.pris[p], "prisoner")}${komiTxt(p)}${R.gain[p] ? `, ${R.gain[p]} won this round` : ""})`;
-  $("bellTxt").innerHTML = `Round ${s.rounds} resolved. Weak groups (1 to 3 stones) with no liberties were taken off.<br><br>${line(me)}<br>${line(op)}<br><br>You are ahead, so you may go on.<br><br>` +
-    (s.fresh ? `Nothing could be captured, so the table will be cleared for a fresh round (your prisoners stay).<br><br>` : "") + `Do you want to continue? There is no limit: prisoners keep adding up for as long as you stay ahead at the bell.`;
-  $("bellAsk").classList.add("show"); render();
+let selSize = 3;   // the board size chosen in the waiver menu
+const HOWTO = [
+  "<b>GoToe.</b> Black goes first and you alternate, one stone per turn. The table is 9x9 (3x3 sections) or 16x16 (4x4 sections, HARD). Where your stone sits inside its section decides which section your opponent must play in next. If that section is full or has no legal move for them, they may play anywhere. After a pass the next player may play anywhere.",
+  "<b>Go captures, live.</b> Stones joined up, down, left or right form a group; its liberties are the empty points next to it. The moment a group has no liberty it is removed and its stones are prisoners (1 point each) for the side that surrounded it. Suicide is illegal. Ko is positional superko: no move may recreate any earlier board position.",
+  "<b>Champion Chain.</b> Your uniquely longest chain (strictly longer than all your other chains; a tie gives none) is your Champion Chain. It cannot be captured by the zero-liberty rule, even with no liberties, and each of its stones scores 2. Champion status moves when another chain becomes strictly longer. Champion stones glow gold.",
+  "<b>The bell is the pass button.</b> Ring it on your turn to pass. After a pass the other side may play on or pass too; two passes in a row end the game. Groups with no liberty that are not a Champion Chain are then dead: they come off the board and count as prisoners for the other side.",
+  "<b>Score</b> = Champion stones x 2 + other living stones + prisoners. Empty points score nothing. White gets 7 komi. The higher score wins; equal is a draw. Each board size has its own leaderboard."];
+const SIZE_NOTE = { 3: "STANDARD: 9x9 points (3x3 sections).", 4: "HARD: 16x16 points (4x4 sections), a bigger fight and its own leaderboard." };
+function applySize(n) {   // switch the whole table: geometry, board texture, stones and rules
+  selSize = n === 4 ? 4 : 3; setGeo(selSize); rebuildBoardTex(); Game.setMode(selSize); buildStones();
+  view = { active: Array(GN * GN).fill(false), sc: null, p: 0 }; hover = -1;
+  $("sizeBtn").textContent = selSize === 4 ? "BOARD: 4x4 - HARD" : "BOARD: 3x3"; $("sizeNote").textContent = SIZE_NOTE[selSize];
+  render();
 }
-$("bellKeep").onclick = () => { $("bellAsk").classList.remove("show"); if (Game.keepGoing()) { ding(); render(); } };
-$("bellYes").onclick = () => { $("bellAsk").classList.remove("show"); if (Game.end()) { say(pick(LINES.bell)); render(); } };
-$("look").onclick = () => { $("over").classList.remove("show"); stage.classList.remove("grab"); D.on = false; };
-/* waiver menu: how to play (built from the rules text in the side panel) and the sound switch */
-$("howBox").innerHTML = "<h3>HOW TO PLAY</h3>" + [...document.querySelectorAll(".side details p")].map(p => `<p>${p.innerHTML}</p>`).join("");
-$("howBtn").onclick = () => $("howPanel").classList.add("show");
+$("sizeBtn").onclick = () => { if (MoveLog.moves.length) return; applySize(selSize === 3 ? 4 : 3); };
+$("howBtn").onclick = () => { $("howBox").innerHTML = "<h3>HOW TO PLAY - " + (selSize === 4 ? "4x4 HARD" : "3x3") + "</h3>" + HOWTO.map(t => `<p>${t}</p>`).join(""); $("howPanel").classList.add("show"); };
 $("howClose").onclick = () => $("howPanel").classList.remove("show");
 document.addEventListener("keydown", e => { if (e.key === "Escape") $("howPanel").classList.remove("show"); });
 $("soundBtn").onclick = () => {
@@ -1343,9 +1392,9 @@ async function enterRoom() {
 
   $("introT").textContent = ""; startMusic(); entranceSfx(); introStart = performance.now(); await wait(1800);
   stage.classList.add("shake"); setTimeout(() => stage.classList.remove("shake"), 650); thud(true); thump();
-  $("intro").classList.add("gone"); say(pick(LINES.start));
+  $("intro").classList.add("gone"); say(pick(Game.mode === 4 ? LINES.start4 : LINES.start));
 };
-Game.init(); say(pick(LINES.start)); render(); Online.init();
+applySize(3); say(pick(LINES.start)); Online.init();
 </script>
 </body>
 </html>
