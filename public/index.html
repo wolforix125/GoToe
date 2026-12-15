@@ -3,7 +3,7 @@
 <head>
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
-<title>Ultimate Go-Toe</title>
+<title>GoToe</title>
 <meta name="claude:search" content="A dark retro 3D board game: Ultimate Tic-Tac-Toe played with stones against a hooded dealer across a candlelit table. Opens with a creepy Joy of Creation style intro, Inscryption mood, Buckshot Roulette style dread. Play against a bot or a friend.">
 <link href="https://fonts.googleapis.com/css2?family=Press+Start+2P&display=swap" rel="stylesheet">
 <style>
@@ -143,9 +143,9 @@ body{height:100dvh}
 <script src="https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2.45.4/dist/umd/supabase.js"></script>
 </head>
 <body>
-<div id="stage"><h1>ULTIMATE GO-TOE</h1><div id="flash"></div>
+<div id="stage"><h1>GOTOE</h1><div id="flash"></div>
   <div id="hud"></div><div id="blackout"></div><div id="lids"><i></i><i></i></div>
-  <div id="intro"><canvas id="snow"></canvas><div id="introH">ULTIMATE GO-TOE</div><div id="introSub">THE TABLE IS WAITING</div><div id="introT"></div><button class="ctl" id="enter">ENTER THE ROOM</button></div>
+  <div id="intro"><canvas id="snow"></canvas><div id="introH">GOTOE</div><div id="introSub">THE TABLE IS WAITING</div><div id="introT"></div><button class="ctl" id="enter">ENTER THE ROOM</button></div>
   <div id="waiver"><div class="wvhead">THE WAIVER</div><div class="ink">I, the undersigned, agree to remain at the table until the bell is rung. The dealer keeps all stones. Sign below.</div><div class="sigrow"><span>X</span><input id="sigName" maxlength="14" autocomplete="off" spellcheck="false" placeholder="type your name"><i id="seal"></i></div><button class="ctl" id="signBtn">SIGN</button>
     <div class="wvmenu" id="wvMenu"><div class="wvwho">PLAYING AS: <span id="netTag"></span></div>
       <div class="wvgrid"><button class="ctl" id="acctBtn">SIGN IN</button><button class="ctl" id="lbBtn">LEADERBOARD</button><button class="ctl" id="howBtn">HOW TO PLAY</button><button class="ctl" id="soundBtn">SOUND: ON</button></div><button class="ctl" id="sizeBtn" style="margin-top:8px">BOARD: 3x3</button><div class="wvwho" id="sizeNote" style="margin:8px 0 0;font-size:7px;line-height:1.8"></div></div></div><div id="story"></div>
@@ -946,8 +946,7 @@ async function openDoor() {   // the door starts to open, slowly, long before yo
   narr("the door opens by itself.", 1500); creak(6500); thud(true);
   hAnim(8000, e => { doorG.rotation.y = -1.35 * e; orange.intensity = 1.8 * e; }, x => x * x * (3 - 2 * x));
   await walk(0, -19.2, 0, 0, 1.25);
-  const it = $("intro"); it.style.transition = "opacity 1.2s"; it.classList.remove("gone"); await hwt(1500);
-  phase = "room"; hall.visible = false; scene.fog = roomFog; it.style.transition = ""; renderer.domElement.style.cursor = "default";
+  phase = "room"; hall.visible = false; scene.fog = roomFog; renderer.domElement.style.cursor = "default";   // straight from the doorway into the room, no title card in between
   await enterRoom();
 }
 function hallFrame(t) {
@@ -1539,7 +1538,7 @@ async function signWaiver() {   // type your name on the line, press Enter or SI
 }
 async function enterRoom() {
 
-  $("introT").textContent = ""; startMusic(); entranceSfx(); introStart = performance.now(); await wait(1100);
+  $("introT").textContent = ""; startMusic(); entranceSfx(); introStart = performance.now(); await wait(300);
   stage.classList.add("shake"); setTimeout(() => stage.classList.remove("shake"), 650); thud(true); thump();
   $("intro").classList.add("gone"); say(pick(Game.mode === 4 ? LINES.start4 : LINES.start));
 };
