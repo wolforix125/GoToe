@@ -958,7 +958,7 @@ async function doWaiver() {   // walk past the switch and the first painting; th
   thud(false);
   await hAnim(1100, e => { pp.lerpVectors(p0, tgt, e); paperMesh.quaternion.identity().slerp(q1, e); paperMesh.scale.set(1 + (sx - 1) * e, 1, 1 + (sz - 1) * e); }, x => x * x * (3 - 2 * x));
   await signWaiver(); ST.signed = true; paperMesh.visible = false;
-  paperMesh.position.copy(p0); paperMesh.quaternion.identity(); paperMesh.scale.set(1, 1, 1); paperMesh.visible = true; thud(false);
+  hallItems.splice(hallItems.indexOf(paperMesh), 1); thud(false);   // the waiver is yours now: it does not come back to the table
   await openDoor();
 }
 async function openDoor() {   // the door starts to open, slowly, long before you reach it, and you never stop walking
