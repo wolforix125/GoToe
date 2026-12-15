@@ -859,7 +859,24 @@ const swMat = std({ color: 0x8a8070, roughness: .5, emissive: 0xff7a1a, emissive
 hb(.12, .7, .45, swMat, 0, 0, 0, swG); item("sw", swG);
 const paperMat = std({ color: 0xd8c9a0, roughness: .95, emissive: 0xffeeaa, emissiveIntensity: 0 });
 hb(1.8, .12, 1.2, hallWood, -2.1, -1.55, -3.5); [[-2.9, -4], [-1.3, -4], [-2.9, -3], [-1.3, -3]].forEach(([x, z]) => hb(.12, .9, .12, hallSlat, x, -2, z));
-const paperMesh = item("paper", hb(.8, .03, 1, paperMat, -2.1, -1.47, -3.5)); const pen = new THREE.Mesh(new THREE.CylinderGeometry(.03, .03, .5, 5), blk); pen.rotation.z = Math.PI / 2; pen.position.set(-1.6, -1.44, -3.2); hall.add(pen);
+const paperMesh = item("paper", hb(.8, .03, 1.18, paperMat, -2.1, -1.47, -3.5));
+/* the paper on the desk is drawn as the real waiver and menu, so lifting it is picking up the menu */
+const wvCanvas = document.createElement("canvas"); wvCanvas.width = 680; wvCanvas.height = 1000;
+function drawWaiverPaper() {
+  const c = wvCanvas.getContext("2d"), F = '"Press Start 2P","Courier New",monospace'; c.setTransform(2, 0, 0, 2, 0, 0);
+  c.fillStyle = "#cbbd98"; c.fillRect(0, 0, 340, 500); const g = c.createRadialGradient(170, 250, 120, 170, 250, 330); g.addColorStop(0, "rgba(60,40,10,0)"); g.addColorStop(1, "rgba(60,40,10,.45)"); c.fillStyle = g; c.fillRect(0, 0, 340, 500);
+  c.textAlign = "center"; c.fillStyle = "#5a1015"; c.font = "11px " + F; c.fillText("THE WAIVER", 170, 42); c.fillStyle = "#221a0e"; c.fillRect(18, 54, 304, 2);
+  c.textAlign = "left"; c.fillStyle = "rgba(42,34,20,.88)"; c.font = "italic 11px 'Courier New',monospace";
+  ["I, the undersigned, agree to remain", "at the table until the bell is rung.", "The dealer keeps all stones.", "Sign below."].forEach((t, i) => c.fillText(t, 18, 84 + i * 19));
+  c.fillStyle = "#221a0e"; c.font = "14px " + F; c.fillText("X", 18, 190); c.fillRect(18, 198, 304, 2);
+  const btn = (x, y, w, h, t) => { c.fillStyle = "#2a2040"; c.fillRect(x, y, w, h); c.fillStyle = "#4a3d6e"; c.fillRect(x, y, w, 3); c.fillRect(x, y, 3, h); c.fillStyle = "#120d1f"; c.fillRect(x, y + h - 3, w, 3); c.fillRect(x + w - 3, y, 3, h); c.fillStyle = "#ead4aa"; c.font = "8px " + F; c.textAlign = "center"; c.fillText(t, x + w / 2, y + h / 2 + 4); };
+  btn(18, 214, 304, 30, "SIGN"); c.fillStyle = "#221a0e"; for (let x = 18; x < 322; x += 8) c.fillRect(x, 262, 4, 2);
+  c.fillStyle = "#2a2214"; c.font = "8px " + F; c.textAlign = "center"; c.fillText("PLAYING AS: GUEST", 170, 290);
+  btn(18, 304, 148, 32, "SIGN IN"); btn(174, 304, 148, 32, "LEADERBOARD"); btn(18, 344, 148, 32, "HOW TO PLAY"); btn(174, 344, 148, 32, "SOUND: ON"); btn(18, 384, 304, 32, "BOARD: 3x3");
+  c.fillStyle = "#2a2214"; c.font = "7px " + F; c.fillText("STANDARD: 9x9 points (3x3 sections).", 170, 440);
+}
+drawWaiverPaper(); const waiverTex = new THREE.CanvasTexture(wvCanvas); waiverTex.encoding = THREE.sRGBEncoding; waiverTex.anisotropy = 4; paperMat.map = waiverTex; paperMat.color.setHex(0xffffff); paperMat.needsUpdate = true;
+if (document.fonts && document.fonts.ready) document.fonts.ready.then(() => { drawWaiverPaper(); waiverTex.needsUpdate = true; }); const pen = new THREE.Mesh(new THREE.CylinderGeometry(.03, .03, .5, 5), blk); pen.rotation.z = Math.PI / 2; pen.position.set(-1.6, -1.44, -3.2); hall.add(pen);
 const keyMat = std({ color: 0xc8a24a, metalness: .8, roughness: .3, emissive: 0xffc040, emissiveIntensity: 0 }), keyG = new THREE.Group(); keyG.position.set(.7, -2.38, -3.2); keyG.rotation.y = .6; keyG.scale.setScalar(1.6); hall.add(keyG);
 hb(.7, .05, .1, keyMat, 0, 0, 0, keyG); hb(.12, .05, .2, keyMat, .22, 0, .1, keyG); hb(.1, .05, .14, keyMat, .1, 0, .1, keyG);
 const kr = new THREE.Mesh(new THREE.TorusGeometry(.14, .04, 5, 8), keyMat); kr.rotation.x = Math.PI / 2; kr.position.x = -.42; keyG.add(kr); keyG.visible = false;
@@ -931,12 +948,15 @@ async function doSwitch() {   // walk to the wall in the dark and flip the switc
   ST.light = true; ST.lt0 = performance.now(); click(true);
   narr("the light hums. it should not be on.", 1800); await hwt(1200); ST.busy = false;
 }
-async function doWaiver() {   // walk past the switch and the first painting; the paper itself lifts to your face and becomes the waiver; you keep facing the door
+async function doWaiver() {   // walk past the switch and the first painting; the paper on the desk IS the waiver menu: it lifts to your face and becomes the screen; you keep facing the door
   ST.busy = true; clearInterval(narrT); $("story").style.opacity = 0;
-  const pp = paperMesh.position, p0 = pp.clone();
+  const pp = paperMesh.position, p0 = pp.clone(), wv = $("waiver");
   await walk(-.6, -1.9, 0, -.08);
-  const b = basis(), tgt = b.p.addScaledVector(b.f, .95).addScaledVector(b.u, -.05); thud(false);
-  await hAnim(900, e => { pp.lerpVectors(p0, tgt, e); paperMesh.scale.set(1 + 1.2 * e, 1, 1 + 1.2 * e); paperMesh.quaternion.setFromUnitVectors(Yax, b.p.clone().sub(pp).normalize()); });
+  const b = basis(), d = .95, vh = 2 * d * Math.tan(camera.fov * Math.PI / 360), vw = vh * camera.aspect, sw = stage.clientWidth, sh = stage.clientHeight;
+  wv.style.visibility = "hidden"; wv.style.animation = "none"; wv.style.display = "block"; const dw = wv.offsetWidth, dh = wv.offsetHeight; wv.style.display = "none"; wv.style.visibility = ""; wv.style.animation = "";
+  const tgt = b.p.clone().addScaledVector(b.f, d), sx = dw / sw * vw / .8, sz = dh / sh * vh / 1.18, q1 = new THREE.Quaternion().setFromRotationMatrix(new THREE.Matrix4().makeBasis(b.r, b.f.clone().negate(), b.u.clone().negate()));
+  thud(false);
+  await hAnim(1100, e => { pp.lerpVectors(p0, tgt, e); paperMesh.quaternion.identity().slerp(q1, e); paperMesh.scale.set(1 + (sx - 1) * e, 1, 1 + (sz - 1) * e); }, x => x * x * (3 - 2 * x));
   await signWaiver(); ST.signed = true; paperMesh.visible = false;
   paperMesh.position.copy(p0); paperMesh.quaternion.identity(); paperMesh.scale.set(1, 1, 1); paperMesh.visible = true; thud(false);
   await openDoor();
