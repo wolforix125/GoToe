@@ -65,10 +65,6 @@ details{font-size:8px;line-height:1.9;color:var(--dim)} summary{cursor:pointer;c
 #over.win.show{background:radial-gradient(circle,rgba(255,200,80,.2),rgba(5,0,2,.65));animation:none}
 #over.win #overTitle{color:#ffd86b;text-shadow:0 0 14px #ffb83a,0 0 40px #ff9d2c;animation:glow 2s ease-in-out infinite}
 @keyframes glow{50%{text-shadow:0 0 26px #ffd86b,0 0 70px #ffb83a;transform:scale(1.06)}}
-#over.lose.show{background:radial-gradient(circle,rgba(120,0,10,.35),rgba(0,0,0,.93));animation:none}
-#over.lose #overTitle{font-size:clamp(28px,6vw,52px);animation:glitch .45s steps(1) infinite}
-#over.lose.wake.show{background:radial-gradient(circle,rgba(40,0,6,.2),rgba(0,0,0,.72))}
-#stage.lose canvas{filter:saturate(1.7) contrast(1.25) brightness(.9)}
 #stage.win canvas{filter:brightness(1.18) sepia(.35) saturate(1.2)}
 #stage.grab canvas{filter:brightness(0);transition:filter .1s}
 h1,#introT{display:none}
@@ -138,6 +134,27 @@ body{height:100dvh}
 #lids.fast i{transition-duration:.18s}
 #stage.woozy canvas{filter:blur(2.5px) brightness(.8);transition:filter 1.8s}
 #getUp{font-size:10px;padding:12px 18px;animation:flick 2s steps(1) infinite}
+
+/* ---- Defeat: the dealer's transmission. The headline lives in the WebGL signal shader; the rest is dim, flickering DOM ---- */
+#stage.dfx #netToast{display:none!important}
+#over.lose{justify-content:flex-start;overflow-y:auto;gap:12px;padding:max(36vh,176px) 16px 36px;color:#8a9696}
+#over.lose>*{flex:none}
+#over.lose.show{background:transparent;animation:none}
+#over.lose.nogl.show{background:#000}
+#over.lose:not(.nogl) #overTitle,#over.lose:not(.nogl) #overSub{position:absolute;width:1px;height:1px;overflow:hidden;clip:rect(0 0 0 0);white-space:nowrap}
+#over.lose.nogl{padding-top:max(14vh,40px)}
+#over.lose.nogl #overTitle{color:#b5333d;font-size:clamp(24px,6vw,52px);text-shadow:3px 0 rgba(0,255,255,.35),-3px 0 rgba(255,0,0,.5);animation:glitch .9s steps(1) infinite}
+#over.lose.nogl #overSub{color:#8a9696}
+#over.lose #finalBox,#over.lose #lb,#over.lose #submitStatus{background:rgba(0,0,0,.55);border:1px solid rgba(150,165,170,.22);box-shadow:none;color:#8a9696}
+#over.lose .lbbox h3{color:#8a2a32}
+#over.lose #finalBox .total td,#over.lose .lbbox tr.me td,#over.lose .ok{color:#9db0a6}
+#over.lose button.ctl{background:#0a0d0f;color:#9aa6a6;box-shadow:inset 0 0 0 1px rgba(150,165,170,.35),0 0 0 2px #000}
+#over.lose button.ctl:hover:not(:disabled){background:#161c1f}
+#over.lose.show #finalBox,#over.lose.show #lb,#over.lose.show #submitStatus,#over.lose.show .row{animation:tvIn 1.2s steps(1) 1.2s both,tvFlick 6.3s steps(1) 2.4s infinite}
+@keyframes tvIn{0%{opacity:0}12%{opacity:.7}16%{opacity:0}28%{opacity:.9}34%{opacity:.15}52%{opacity:.8}60%{opacity:.3}100%{opacity:1}}
+@keyframes tvFlick{0%,100%{opacity:1}31%{opacity:.8}32%{opacity:1}67%{opacity:.5}68%{opacity:.95}69%{opacity:1}}
+#over.lose.ifr>*{transform:translateX(var(--ix,0px)) skewX(var(--is,0deg));filter:brightness(var(--ib,1));text-shadow:2px 0 rgba(200,30,50,.5),-2px 0 rgba(30,200,220,.4)}
+@media (prefers-reduced-motion:reduce){#over.lose.show #finalBox,#over.lose.show #lb,#over.lose.show #submitStatus,#over.lose.show .row,#over.lose.nogl #overTitle{animation:none}#over.lose.ifr>*{transform:none}}
 </style>
 <script src="https://cdnjs.cloudflare.com/ajax/libs/three.js/r128/three.min.js"></script>
 <script src="https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2.45.4/dist/umd/supabase.js"></script>
@@ -521,11 +538,85 @@ renderer.outputEncoding = THREE.sRGBEncoding; renderer.setPixelRatio(Math.min(de
 stage.insertBefore(renderer.domElement, stage.firstChild);
 const scene = new THREE.Scene(); scene.background = new THREE.Color(0x050203); scene.fog = new THREE.Fog(0x070204, 14, 34);
 const camera = new THREE.PerspectiveCamera(62, 1, .1, 80), cam = { y: 9.5, z: 12.5, k: 1 };
+let postResize = null;
 function fit() {
   const w = stage.clientWidth, h = stage.clientHeight || 1;
   renderer.setSize(w, h); camera.aspect = w / h; camera.updateProjectionMatrix(); cam.k = Math.max(1, 1.2 / camera.aspect);
+  if (postResize) postResize();
+  if (window.__endResize) window.__endResize();   // the defeat headline is a canvas: redraw it for the new size
 }
 new ResizeObserver(fit).observe(stage); fit();
+/* ---------- Analog-signal post-process (only used for the defeat) ----------
+   The room is drawn into a render target and then through one shader that behaves like a television losing its signal:
+   horizontal tearing, a sagging top edge, per-line jitter, vertical roll, colour fringing, ghosting, hot scanlines, a rolling bar,
+   chunky snow, grain and flicker. Every control is a plain uniform, so the director can turn the trouble up smoothly.
+   With all controls at their defaults the output is identical to rendering directly, and outside the defeat it is not used at all. */
+const Post = { ok: false };
+(function initPost() {
+  try {
+    const opts = { minFilter: THREE.LinearFilter, magFilter: THREE.LinearFilter, format: THREE.RGBAFormat };
+    let rt; try { rt = renderer.capabilities.isWebGL2 && THREE.WebGLMultisampleRenderTarget ? new THREE.WebGLMultisampleRenderTarget(4, 4, opts) : new THREE.WebGLRenderTarget(4, 4, opts); } catch (e) { rt = new THREE.WebGLRenderTarget(4, 4, opts); }
+    rt.texture.encoding = THREE.sRGBEncoding;   // the room is stored exactly as it would have reached the screen
+    const U = { tScene: { value: rt.texture }, uRes: { value: new THREE.Vector2(2, 2) }, uTime: { value: 0 }, uShake: { value: new THREE.Vector2() }, uTA: { value: new THREE.Vector4() }, uTB: { value: new THREE.Vector4() } };
+    ["uScene", "uNoise", "uSnowLvl", "uSnowGam", "uTear", "uBands", "uRoll", "uChroma", "uJit", "uFlick", "uGrain", "uScan", "uVig", "uDesat", "uBurst", "uFade"].forEach(k => { U[k] = { value: 0 }; });
+    U.uScene.value = 1; U.uSnowLvl.value = .9; U.uSnowGam.value = 1; U.uFlick.value = 1; U.uFade.value = 1;
+    const mat = new THREE.ShaderMaterial({
+      uniforms: U, depthTest: false, depthWrite: false,
+      vertexShader: "varying vec2 vUv; void main(){ vUv = uv; gl_Position = vec4(position.xy, 0.0, 1.0); }",
+      fragmentShader: `
+uniform sampler2D tScene; uniform vec2 uRes, uShake; uniform vec4 uTA, uTB; uniform float uTime;
+uniform float uScene, uNoise, uSnowLvl, uSnowGam, uTear, uBands, uRoll, uChroma, uJit, uFlick, uGrain, uScan, uVig, uDesat, uBurst, uFade;
+varying vec2 vUv;
+float h21(vec2 p){ vec3 q = fract(vec3(p.xyx) * .1031); q += dot(q, q.yzx + 33.33); return fract((q.x + q.y) * q.z); }
+void main(){
+  vec2 uv = vUv + uShake;
+  uv.y = fract(uv.y + uRoll);                                              // vertical hold slipping
+  float fr = floor(uTime * 60.0), ln = floor(uv.y * 300.0), lj = h21(vec2(ln, fr)) - .5;   // 300 "scanlines", whatever the display
+  float sh = smoothstep(.15, .0, uv.y) * (.01 + .03 * uTear) * sin(uv.y * 70.0 + uTime * 11.0);   // the top of the picture sags sideways
+  sh += lj * .0045 * uJit + sin(uv.y * 6.0 + uTime * 1.9) * .0022 * uJit + lj * .014 * uTear;    // line-by-line wander
+  float ba = step(uTA.x, uv.y) * step(uv.y, uTA.x + uTA.y), bb = step(uTB.x, uv.y) * step(uv.y, uTB.x + uTB.y);
+  sh += ba * (uTA.z + lj * .05 * uTA.w) + bb * (uTB.z + lj * .04 * uTB.w);                       // torn strips
+  float ca = uChroma; vec3 col;
+  col.r = texture2D(tScene, vec2(fract(uv.x + sh + ca), uv.y + ca * .35)).r;
+  col.g = texture2D(tScene, vec2(fract(uv.x + sh), uv.y)).g;
+  col.b = texture2D(tScene, vec2(fract(uv.x + sh - ca), uv.y - ca * .35)).b;
+  vec3 gh = texture2D(tScene, vec2(fract(uv.x + sh - .013 - .01 * uNoise), uv.y)).rgb;            // a faint ghost, like a bad antenna
+  col = (col + gh * .22 * uNoise) * uScene;
+  col *= 1.0 + (h21(vec2(ln + 17.0, fr)) - .5) * .12 * uBands;
+  float lr = h21(vec2(ln * 1.37, floor(uTime * 22.0)));
+  col = mix(col, vec3(.8), step(1.0 - .045 * uBands, lr) * .4);                                  // single hot lines
+  float by = fract(uv.y * .62 - uTime * .13 * (.4 + uBands)), band = smoothstep(0., .02, by) * (1. - smoothstep(.02, .22, by));
+  col = col * (1. - .38 * band * uBands) + vec3(.09) * band * uBands;                            // the rolling bar
+  float cell = max(2., uRes.y / 280.);
+  vec2 q = floor(gl_FragCoord.xy / vec2(cell * 1.7, cell));
+  float sn = h21(q + vec2(fr * 7.13, fr * 3.77)), stk = h21(vec2(ln, fr + 91.));
+  sn = mix(sn, h21(vec2(floor(gl_FragCoord.x / (cell * 7.)), ln + fr * 5.)), step(.84, stk) * .85);   // some lines carry smeared noise
+  float snow = pow(sn, uSnowGam) * uSnowLvl;
+  col = col * (1. - uNoise * .72) + vec3(snow) * uNoise;
+  col += (h21(gl_FragCoord.xy + fr * 1.7) - .5) * uGrain;
+  col *= 1. - uScan * (.5 + .5 * cos(uv.y * 300. * 6.2832));
+  float lum = dot(col, vec3(.299, .587, .114));
+  col = mix(col, vec3(lum) * vec3(.9, 1., 1.05), uDesat);
+  vec2 d = vUv - .5; col *= 1. - uVig * dot(d, d) * 2.0;
+  col *= uFlick;
+  col = mix(col, vec3(.55 + .45 * sn), uBurst);
+  col *= uFade;
+  gl_FragColor = vec4(col, 1.);
+}`
+    });
+    const quad = new THREE.Mesh(new THREE.PlaneGeometry(2, 2), mat); quad.frustumCulled = false;
+    const qs = new THREE.Scene(); qs.add(quad); const qc = new THREE.OrthographicCamera(-1, 1, 1, -1, 0, 1), v2 = new THREE.Vector2();
+    Object.assign(Post, { rt, U, ok: true,
+      resize() { renderer.getDrawingBufferSize(v2); rt.setSize(Math.max(2, v2.x), Math.max(2, v2.y)); U.uRes.value.copy(v2); },
+      render(sceneOn) { if (sceneOn) { renderer.setRenderTarget(rt); renderer.render(scene, camera); renderer.setRenderTarget(null); } renderer.render(qs, qc); },
+      apply(t, S, src) {   // copy the signal state (SIG) into the shader
+        U.tScene.value = src || rt.texture; U.uTime.value = (t / 1000) % 600; U.uShake.value.set(S.sx, S.sy); U.uTA.value.fromArray(S.ta); U.uTB.value.fromArray(S.tb);
+        U.uScene.value = S.scene; U.uNoise.value = S.noise; U.uSnowLvl.value = S.snowLvl; U.uSnowGam.value = S.snowGam; U.uTear.value = S.tear; U.uBands.value = S.bands; U.uRoll.value = S.roll;
+        U.uChroma.value = S.chroma; U.uJit.value = S.jit; U.uFlick.value = S.flick; U.uGrain.value = S.grain; U.uScan.value = S.scan; U.uVig.value = S.vig; U.uDesat.value = S.desat; U.uBurst.value = S.burst; U.uFade.value = S.fade;
+      } });
+    postResize = Post.resize; Post.resize();
+  } catch (e) { Post.ok = false; if (window.console) console.warn("GoToe: post-process unavailable, using the plain defeat.", e); }
+})();
 function wood(base, grain) {
   const c = document.createElement("canvas"); c.width = c.height = 256; const x = c.getContext("2d");
   x.fillStyle = base; x.fillRect(0, 0, 256, 256);
@@ -627,6 +718,7 @@ const eyeMat = new THREE.MeshBasicMaterial({ color: 0xff2a1a, fog: false }), eye
   const e = new THREE.Mesh(new THREE.BoxGeometry(.2, .2, .1), eyeMat); e.position.set(x, .2, .93); head.add(e); eyes.push(e);
 });
 const eyeLight = new THREE.PointLight(0xff2010, .5, 8, 1); eyeLight.position.set(0, .05, 1.2); head.add(eyeLight);
+const tvLight = new THREE.PointLight(0xaac4ff, 0, 70, 1.3); scene.add(tvLight);   // the cold glow of the screen, only lit during the defeat
 
 // Input: ray from the cursor onto the board plane, then into the pixel grid
 const ray = new THREE.Raycaster(), ndc = new THREE.Vector2(), mouse = { x: 0, y: 0 };
@@ -695,7 +787,7 @@ const BOWL = [null, new THREE.Vector3(6.5, .62, -3), new THREE.Vector3(-6.5, .62
 const CH_SCALE = 1.2, REST_SCALE = .8;   // stone size factors; 1.2 still fits inside a cell on both tables
 const heldStone = new THREE.Mesh(stoneG, stoneM[1]); heldStone.scale.set(1, .45, 1); heldStone.visible = false; scene.add(heldStone);
 const ring = new THREE.Mesh(new THREE.RingGeometry(.3, .4, 24), new THREE.MeshBasicMaterial({ color: 0xe43b44, transparent: true, opacity: 0, depthWrite: false, side: THREE.DoubleSide })); ring.rotation.x = -Math.PI / 2; scene.add(ring);
-let jolt = 0, handBusy = false, ringT = -1e9, lean = REST_LEAN; const ringAt = new THREE.Vector3(), H = { on: false }, D = { on: false, hit: false, e: 0, ph: 0, walk: 0, lean: .3, headY: 0, look: 0 }, ease = x => x * x * (3 - 2 * x), clamp01 = x => Math.max(0, Math.min(1, x));
+let jolt = 0, handBusy = false, ringT = -1e9, lean = REST_LEAN; const ringAt = new THREE.Vector3(), H = { on: false }, ease = x => x * x * (3 - 2 * x), clamp01 = x => Math.max(0, Math.min(1, x));
 const tmpV = new THREE.Vector3(), surfY = (x, z) => Math.abs(x) < 5.1 && z > -3.9 && z < 6.3 ? .225 : .05, rYaw = h => -h.s * .12, restW = h => new THREE.Vector3(h.rest.x, h.restY == null ? .6 : h.restY, h.rest.z);
 const pinch = (h, scl, tilt, yaw) => new THREE.Vector3(-.3 * h.s, -.34, 1.25).multiplyScalar(scl).applyEuler(new THREE.Euler(tilt, yaw, 0, "YXZ"));   // where the stone sits between thumb and finger
 function setCurl(f, c) { const j = f.userData.joints; j[0].rotation.x = c * .55; j[1].rotation.x = c * 1.05; if (j[2]) j[2].rotation.x = c * .75; }
@@ -774,45 +866,282 @@ function animateCaptures(before, after, firstVictim) {   // resolves when every 
   })();
 }
 
-/* ---------- The death: the dealer stands, shoves his chair back, walks round the table in the dark and kills you ---------- */
-const WK = { on: false, k: 1 };   // you, waking on the floor: k goes 0 (lying) -> 1 (back in your seat)
-const LP = new THREE.CatmullRomCurve3([[0, -9.4], [8.9, -8.8], [9.8, 1.5], [8.6, 9], [2.4, 9.9], [.3, 9.1]].map(([x, z]) => new THREE.Vector3(x, 0, z)), false, "catmullrom", .5), LEN = LP.getLength();
-function loseDirector(t) {
-  const e = (t - D.t0) * 1.2; D.e = e; const su = ease(clamp01((e - 900) / 1800)), w = clamp01((e - 3200) / 5000), wl = e > 3200 && e < 8200 ? 1 : 0;
-  D.walk += (wl - D.walk) * .1; D.look = ease(clamp01((e - 2000) / 1400)) * (.8 + .15 * ease(clamp01((e - 7600) / 1400)));   // your eyes follow him up and around the table
-  if (!D.stand && e > 900) { D.stand = true; creak(1500); thud(true); }
-  chairG.position.z = -2.3 * su; chairG.rotation.y = .14 * su; lap.visible = su < .35; robe.visible = su > .02;
-  const prevPh = D.ph; D.ph = w * LEN / 2.6; if (wl && Math.floor(D.ph) > Math.floor(prevPh)) { thud(true); jolt += .3; }
-  const pt = LP.getPointAt(w), tg = LP.getTangentAt(Math.min(.995, w)), bob = wl ? Math.abs(Math.sin(D.ph * Math.PI)) * .3 : 0;
-  dealer3.position.x = pt.x; dealer3.position.z = pt.z + (w === 0 ? 0 : 0); dealer3.position.y = -4.4 + 3.4 * su + bob; dealer3.scale.setScalar(DS);
-  const cam3 = new THREE.Vector3(mouse.x * .9, 0, 12.5), want = w < .02 ? 0 : w > .965 ? Math.atan2(cam3.x - pt.x, cam3.z - pt.z) : Math.atan2(tg.x, tg.z);
-  dealer3.rotation.y += (angTo(dealer3.rotation.y, want) - dealer3.rotation.y) * .07;
-  robe.scale.y = Math.max(.01, (dealer3.position.y + 6.5) / DS); robe.rotation.z = Math.sin(D.ph * Math.PI) * .05 * D.walk;
-  const toCam = Math.atan2(cam3.x - pt.x, cam3.z - pt.z); D.headY = Math.max(-1.1, Math.min(1.1, angTo(0, toCam - dealer3.rotation.y)));
-  D.lean = e < 2800 ? REST_LEAN + .32 * su : e < 8200 ? .08 : .08 + .3 * ease(clamp01((e - 8200) / 1000));
+/* ---------- The defeat: the dealer reaches through the screen ----------
+   He never leaves his chair. ONE clock drives everything: dfTick() moves his hands, the camera and his head, decides how bad the
+   signal is (SIG, drawn by the post-process shader) and how loud the soundscape is (DA). Milliseconds from the start (DT):
+     0 - 1600      he turns to look at you; the camera settles into a face-on shot; the picture begins to hiss
+     1500 - 4600   both hands rise off the desk, slowly
+     4600 - 7000   he reaches for you; the hands accelerate and grow toward the lens
+     7000          CONTACT: a low impact and a strong, brief shake (450 ms), then the whole room freezes
+     7450 - 9450   THE HOLD: exactly 2.0 s. Nothing moves but the interference, which keeps building
+     9450 (+180)   one last static burst, then the whole picture fades to black (1.1 s) with the static still audible
+     10730         black complete: the audio is cut. The screen stays black for 1.0 s
+     11730         the defeat screen: a corrupted transmission */
+const DT = { look: 1600, raise0: 1500, raise1: 4600, contact: 7000, shake: 450, hold: 2000, lead: 180, fade: 1100, black: 1000 };
+DT.holdStart = DT.contact + DT.shake; DT.holdEnd = DT.holdStart + DT.hold; DT.fadeStart = DT.holdEnd + DT.lead; DT.fadeEnd = DT.fadeStart + DT.fade; DT.screenAt = DT.fadeEnd + DT.black;
+const RM = matchMedia("(prefers-reduced-motion: reduce)");   // asked live: with it on, flashes, tears and the shake are much gentler
+const DF = { on: false, screen: false, e: 0, t0: 0, last: 0, pin: null, s: null, base: new THREE.Vector3(0, -4.4, -9.4), f: {}, glow: 1, frozen: false, tFreeze: 0, roll: 0, cp: null, ct: [], leave: 0, ducked: false, holdMs: 0, s0: 0 };
+const SIGN = () => ({ on: false, noise: 0, snowLvl: .9, snowGam: 1, tear: 0, bands: 0, roll: 0, chroma: 0, jit: 0, flick: 1, grain: 0, scan: 0, vig: 0, desat: 0, burst: 0, fade: 1, scene: 1, sx: 0, sy: 0, ta: [0, 0, 0, 0], tb: [0, 0, 0, 0] });
+const SIG = SIGN(), EVT = {};
+const mix = (a, b, x) => a + (b - a) * x, rnd = (a, b) => a + Math.random() * (b - a), sgn = () => Math.random() < .5 ? -1 : 1;
+let lastFrameT = 0, ifrT = 0, DA = null, AMB = null;
+
+/* --- the signal: random bursts of trouble (tears, drop-outs, roll, fringing, dips) whose odds and strength follow I (0..1) --- */
+const evFire = (n, now, dur, d) => (EVT[n] = Object.assign({ t0: now, until: now + dur }, d));
+const evAct = (n, now) => { const v = EVT[n]; return v && now < v.until ? v : null; };
+function sigStep(t, dt, I, end) {   // end = the dead channel of the defeat screen (steady trouble) instead of the build-up
+  const k = RM.matches ? .4 : 1, R = p => Math.random() < p * dt, q = end ? .55 : I;
+  if (!evAct("tear", t) && R(end ? .6 : .5 + 5 * I)) {
+    const d = rnd(60, 150 + 150 * I), a = rnd(.35, 1) * (end ? .55 : .25 + .75 * I);
+    evFire("tear", t, d, { y: rnd(0, .9), h: rnd(.03, .2), y2: rnd(0, 1), h2: rnd(.02, .09), a: a * sgn(), a2: a * .7 * sgn() });
+    daEvent("tear", d, a); if (end) { ambPulse(d, a); domInterfere(d, a); }
+  }
+  if (!evAct("drop", t) && R(end ? .25 : .2 + 1.6 * I * I)) { const d = rnd(50, 130); evFire("drop", t, d); daEvent("drop", d, 1); if (end) ambPulse(d + 120, 1); }
+  if (!evAct("roll", t) && R(end ? .12 : .08 + .9 * I * I)) { const d = rnd(180, 380); evFire("roll", t, d, { a: rnd(.1, .38) * sgn() }); daEvent("roll", d, 1); }
+  if (!evAct("ca", t) && R(end ? .3 : .3 + 2 * I)) { const d = rnd(60, 200); evFire("ca", t, d, { a: rnd(.5, 1) }); daEvent("ca", d, 1); }
+  if (!evAct("dip", t) && !RM.matches && R(end ? .6 : .6 + 3 * I)) { const d = rnd(30, 90); evFire("dip", t, d, { v: rnd(.3, .65) }); daEvent("dip", d, 1); }
+  const tr = evAct("tear", t), dr = evAct("drop", t), ro = evAct("roll", t), ca = evAct("ca", t), dp = evAct("dip", t);
+  SIG.ta = tr ? [tr.y, tr.h, tr.a * .17 * k, 1] : [0, 0, 0, 0]; SIG.tb = tr ? [tr.y2, tr.h2, tr.a2 * .17 * k, 1] : [0, 0, 0, 0]; SIG.tear = tr ? Math.abs(tr.a) * k : 0;
+  SIG.roll = ro ? Math.pow((t - ro.t0) / (ro.until - ro.t0), 1.5) * ro.a * k : 0;   // it slips, then snaps back
+  SIG.flick = (dp ? dp.v : 1) * (1 + (Math.random() - .5) * (.04 + .16 * q) * k);
+  if (end) Object.assign(SIG, { noise: .5, snowLvl: .6, snowGam: 2.5, bands: .55, chroma: .0022, jit: .5, grain: .07, scan: .32, vig: .85, desat: .45 });
+  else Object.assign(SIG, { noise: .03 + .38 * Math.pow(I, 1.4), snowLvl: .55 + .4 * I, snowGam: 1 + .9 * I, bands: .12 + .75 * I, chroma: .0012 + .0075 * I, jit: .25 + .8 * I, grain: .04 + .12 * I, scan: .18 + .18 * I, vig: .45 + .45 * I, desat: .3 * I * I });
+  if (ca) SIG.chroma += .014 * ca.a * k;
+  if (dr) { SIG.noise = Math.max(SIG.noise, .88); SIG.flick *= .7; SIG.chroma += .008 * k; }
+  SIG.burst = 0; SIG.sx = SIG.sy = 0;
 }
+function domInterfere(dur, amp) {   // the readable part of the end screen shivers with the picture
+  const o = $("over"); if (!DF.screen || !o.classList.contains("lose")) return;
+  o.style.setProperty("--ix", (rnd(-.5, .5) * 16 * amp).toFixed(1) + "px"); o.style.setProperty("--is", (rnd(-.5, .5) * 6 * amp).toFixed(1) + "deg"); o.style.setProperty("--ib", rnd(.6, 1.3).toFixed(2));
+  o.classList.add("ifr"); clearTimeout(ifrT); ifrT = setTimeout(() => o.classList.remove("ifr"), dur);
+}
+
+/* --- the build-up: how bad the signal is over time (0..1) --- */
+function dfIntensity(e) {
+  if (e < DT.contact) return .07 + .55 * Math.pow(e / DT.contact, 1.6);
+  if (e < DT.holdStart) return 1 - .2 * ((e - DT.contact) / DT.shake);
+  if (e < DT.holdEnd) return .8 + .2 * ((e - DT.holdStart) / DT.hold);
+  return 1;
+}
+
+/* --- camera and hands --- */
+const CT = { d: 3.3, tilt: -1.25, curl: .62, spread: .5, wf: .27 };   // contact pose: where the hands meet the lens, how they face, how big they appear
+function dfCamPose() {   // the face-on framing, from the aspect ratio alone, so it holds on a phone and on a wide monitor
+  const hw = new THREE.Vector3(DF.base.x, DF.base.y + DS * 5.0 * Math.cos(REST_LEAN), DF.base.z + DS * 5.0 * Math.sin(REST_LEAN));
+  const dist = Math.max(8.4, 8.8 / camera.aspect), pos = new THREE.Vector3(hw.x, hw.y + .35, hw.z + dist), look = new THREE.Vector3(hw.x, hw.y - .55, hw.z);
+  const f = look.clone().sub(pos).normalize(), r = new THREE.Vector3().crossVectors(f, Yax).normalize(), u = new THREE.Vector3().crossVectors(r, f);
+  return { pos, look, f, r, u, hw };
+}
+function dfContactPose(s, cp) {   // where hand s ends up: just in front of the lens, left and right of his face, palms to you, fingers hooked
+  const asp = camera.aspect, k = clamp01((asp - .5) / 1), nx = mix(.74, .68, k), ny = mix(-.36, -.36, k), hh = CT.d * Math.tan(31 * Math.PI / 180), hwid = hh * asp;
+  const W = cp.pos.clone().addScaledVector(cp.f, CT.d).addScaledVector(cp.r, s * nx * hwid).addScaledVector(cp.u, ny * hh);
+  return { W, scl: Math.max(.6, Math.min(2.3, CT.wf * 2 * hwid / 1.2)) };
+}
+function dfHand(h, i, S, t, hs) {   // the choreography of one hand; after contact the inputs stop changing, so the pose freezes
+  const e = Math.min(DF.e, DT.contact), s = h.s, C = DF.ct[i], W0 = restW(h), P1 = new THREE.Vector3(s * 3.7, 4.9, DF.base.z + 6.9);
+  const u1 = ease(clamp01((e - DT.raise0) / (DT.raise1 - DT.raise0))), uR = clamp01((e - DT.raise1) / (DT.contact - DT.raise1)), u2 = Math.pow(uR, 2.3);
+  const W = W0.clone().lerp(P1, u1); W.y += Math.sin(Math.PI * u1) * .15; W.lerp(C.W, u2); W.y += Math.sin(Math.PI * u2) * .45;
+  const tilt = mix(mix(.06, .4, u1), CT.tilt, ease(clamp01(uR * 1.5)));
+  const open = uR < .72 ? mix(mix(.22, .34, u1) + Math.sin(e * .0034 + i * 2.1) * .1 * u1 * (1 - uR), .08, ease(uR / .72)) : mix(.08, CT.curl, ease((uR - .72) / .28));   // fingers flex while rising, spread as he reaches, then close on you
+  const yaw = Math.atan2(W.x - S.x, W.z - S.z) - s * .32 * ease(uR), scl = mix(hs, C.scl, ease(u2));
+  pose(h, W, yaw, tilt, open, mix(.5, .7, u2), mix(.1, CT.spread, ease(clamp01(uR * 1.6))) + .1 * u1 * (1 - uR), scl, S, DF.f.contact ? DF.tFreeze : t);
+}
+function dfCamera(np, lt) {   // blend from the gameplay camera to the face-on shot, then hold it perfectly still
+  const cp = DF.cp, k = ease(clamp01(DF.e / DT.look)); np.lerp(cp.pos, k); lt.lerp(cp.look, k);
+  const x = (DF.e - DT.contact) / DT.shake, a = x >= 0 && x < 1 ? (1 - x) * (1 - x) * (RM.matches ? .3 : 1) : 0;   // the impact shake, and nothing after it
+  if (a) { np.x += (Math.random() - .5) * 1.1 * a; np.y += (Math.random() - .5) * .9 * a; np.z += (Math.random() - .5) * .5 * a; }
+  DF.roll = a ? (Math.random() - .5) * .07 * a : 0; DF.sh = a;
+}
+
+/* --- the director --- */
+function dfTick(t) {
+  const dtRaw = t - DF.last; DF.last = t; if (dtRaw > 300) DF.t0 += dtRaw - 16;   // a hidden tab pauses the film instead of skipping it
+  const dt = Math.min(.05, Math.max(.001, dtRaw / 1000)), e = DF.pin !== null ? DF.pin : Math.max(0, t - DF.t0), F = DF.f; DF.e = e;
+  DF.cp = dfCamPose(); DF.ct = hands.map(h => dfContactPose(h.s, DF.cp));
+  if (e >= DT.contact && !F.contact) { F.contact = 1; DF.frozen = true; DF.tFreeze = t; DF.tContact = t; evFire("flash", t, 170, {}); daImpact(); }
+  if (e >= DT.holdStart && !F.hold) { F.hold = 1; DF.holdT0 = performance.now(); }
+  if (e >= DT.holdEnd && !F.burst) { F.burst = 1; DF.holdMs = performance.now() - DF.holdT0; evFire("burst", t, 260, {}); daBurst(); }
+  if (e >= DT.fadeStart && !F.fade) { F.fade = 1; if (!Post.ok) { const b = $("blackout"); b.style.transition = "opacity 1.1s linear"; b.classList.add("on"); } }
+  if (e >= DT.fadeEnd && !F.black) { F.black = 1; daCut(); }
+  if (e >= DT.screenAt && !F.screen) { F.screen = 1; dfHandoff(); return; }
+  if (muted && DA) daKill();
+  const I = dfIntensity(e), fadeK = clamp01((e - DT.fadeStart) / DT.fade);
+  DF.glow = 1.1 + .4 * ease(clamp01(Math.min(e, DT.contact) / DT.contact));   // his eyes burn brighter as he reaches
+  sigStep(t, dt, I, false);
+  const fl = evAct("flash", t), bu = evAct("burst", t), sk = DF.sh || 0;
+  if (fl) SIG.burst = .85 * Math.pow(1 - (t - fl.t0) / (fl.until - fl.t0), 2) * (RM.matches ? .3 : 1);
+  if (fl) { SIG.noise = Math.max(SIG.noise, .9); SIG.chroma += .02; }
+  if (sk) { SIG.sx = (Math.random() - .5) * .035 * sk; SIG.sy = (Math.random() - .5) * .03 * sk; }
+  if (e >= DT.holdEnd) {   // the final burst: everything at once, then the picture drains away under it
+    SIG.noise = e < DT.fadeStart ? 1 : mix(1, .8, fadeK); SIG.snowLvl = 1; SIG.chroma += .02; SIG.bands = 1; SIG.jit = 1.2;
+    if (bu) { SIG.burst = (RM.matches ? .3 : .9) * Math.pow(1 - (t - bu.t0) / (bu.until - bu.t0), 1.5); SIG.ta = [.18, .22, .12, 1]; SIG.tb = [.62, .12, -.14, 1]; SIG.tear = 1; SIG.roll = .08; }
+  }
+  SIG.fade = e >= DT.fadeStart ? 1 - ease(fadeK) : 1;   // the entire image, static included, goes to black
+  tvLight.intensity = Math.max(0, (.12 + 1.1 * I) * SIG.flick * (e >= DT.fadeStart ? 1 - fadeK : 1)); tvLight.position.set(DF.cp.pos.x, DF.cp.pos.y + .6, DF.cp.pos.z - 1.2);
+  if (DA) daUpdate(I, fadeK, t);
+}
+function dfHandoff() {   // black has held for a second: bring up the defeat screen
+  DF.on = false; DF.screen = true; DF.frozen = false; DF.s0 = performance.now(); DF.last = DF.s0; DF.leave = 0; tvLight.intensity = 0;
+  Object.assign(SIG, SIGN(), { on: Post.ok }); for (const k in EVT) delete EVT[k];
+  showOver(DF.s, "lose");
+}
+function dfCancel() {   // a new game (or anything else) ends the film: stop every sound and give everything back
+  const was = DF.on || DF.screen;
+  DF.on = false; DF.screen = false; DF.frozen = false; DF.f = {}; DF.leave = 0; DF.roll = 0; DF.sh = 0; DF.s = null; DF.cp = null; clearTimeout(ifrT); $("over").classList.remove("ifr");
+  Object.assign(SIG, SIGN()); for (const k in EVT) delete EVT[k]; tvLight.intensity = 0;
+  daKill(); ambStop(.05); if (DF.ducked) { bedRestore(); DF.ducked = false; }
+  if (was) { const b = $("blackout"); if (b.style.transition && b.style.transition !== "none") b.style.transition = ""; }
+}
+function dfScreenFrame(t) {   // the defeat screen: a dead channel; the headline is the "picture" and the shader corrupts it
+  const dt = Math.min(.05, Math.max(.001, (t - DF.last) / 1000)); DF.last = t;
+  const ti = t - DF.s0;
+  sigStep(t, dt, .55, true);
+  SIG.scene = ti < 500 ? 0 : ti < 1300 ? (Math.random() < .55 ? 1 : .25) : 1;   // static first, then the transmission flickers up
+  SIG.fade = DF.leave ? 1 - clamp01((t - DF.leave) / 300) : ti < 260 ? (Math.random() < .7 ? clamp01(ti / 260) : .2) : 1;
+  if (DF.leave) { SIG.burst = .5 * clamp01((t - DF.leave) / 120); SIG.noise = 1; }
+  if (muted && AMB) ambStop(.05);
+  Post.apply(t, SIG, TT.tex); Post.render(false);
+}
+
+/* ---------- Sound: a layered horror soundscape, all synthesised (no files). DA = the build-up and the burst; AMB = the defeat screen ---------- */
+const NB = {};
+function noiseBufs() {
+  if (NB.white) return NB;
+  const sr = actx.sampleRate, n = sr * 3, w = actx.createBuffer(1, n, sr), b = actx.createBuffer(1, n, sr), wd = w.getChannelData(0), bd = b.getChannelData(0); let last = 0;
+  for (let i = 0; i < n; i++) { const r = Math.random() * 2 - 1; wd[i] = r; last = (last + .02 * r) / 1.02; bd[i] = Math.max(-1, Math.min(1, last * 3.4)); }
+  NB.white = w; NB.brown = b; return NB;
+}
+const actxGain = v => { const x = actx.createGain(); x.gain.value = v; return x; };
+const actxFilter = (type, f, q) => { const x = actx.createBiquadFilter(); x.type = type; x.frequency.value = f; if (q) x.Q.value = q; return x; };
+const noiseLoop = (buf, rate) => { const s = actx.createBufferSource(); s.buffer = buf; s.loop = true; s.playbackRate.value = rate || 1; s.start(0, Math.random() * buf.duration * .9); return s; };
+const curve = fn => { const n = 2048, c = new Float32Array(n); for (let i = 0; i < n; i++) c[i] = fn(i / (n - 1) * 2 - 1); return c; };
+const softClip = curve(x => Math.tanh(x * 2.5) / Math.tanh(2.5)), hardClip = curve(x => Math.max(-1, Math.min(1, x * 3)));
+function staticCrash(ms, vol, dest) {   // one-shot burst of noise straight to the speakers (pops, the cut when you leave)
+  if (muted || !actx) return;
+  try { const A = actx, n = A.currentTime, d = ms / 1000, s = A.createBufferSource(), g = actxGain(0), hp = actxFilter("highpass", 400);
+    s.buffer = noiseBufs().white; hp.connect(g); s.connect(hp); g.gain.setValueAtTime(0, n); g.gain.linearRampToValueAtTime(vol, n + .004); g.gain.exponentialRampToValueAtTime(.0008, n + d); g.connect(dest || A.destination); s.start(n, Math.random() * 2, d + .02); } catch (e) {}
+}
+function bedDuck(sec) { if (!actx) return; DF.ducked = true; const n = actx.currentTime; try { if (mg) mg.gain.setTargetAtTime(0, n, sec / 3); if (drone) drone.gain.setTargetAtTime(0, n, sec / 3); } catch (e) {} }   // the music box and the room drone give way to the signal
+function bedRestore() { if (!actx) return; const n = actx.currentTime; try { if (mg) mg.gain.setTargetAtTime(muted ? 0 : .5, n, .4); if (drone) drone.gain.setTargetAtTime(muted ? 0 : .09, n, .6); } catch (e) {} }
+
+function daStart() {
+  if (muted || DA) return;
+  try {
+    actx = actx || new (window.AudioContext || window.webkitAudioContext)(); if (actx.state === "suspended") actx.resume();
+    const A = actx, n = A.currentTime, nb = noiseBufs(), gn = actxGain, fl = actxFilter, src = [], keep = x => (src.push(x), x);
+    const out = gn(0), comp = A.createDynamicsCompressor(), bed = gn(1);
+    comp.threshold.value = -16; comp.knee.value = 10; comp.ratio.value = 10; comp.attack.value = .004; comp.release.value = .25;
+    out.gain.setValueAtTime(0, n); out.gain.linearRampToValueAtTime(.8, n + .5); out.connect(comp); comp.connect(A.destination); bed.connect(out);
+    // 1. deep rumble: brown noise through a low filter, plus a sub tone that pulses faster as it gets worse
+    const rum = keep(noiseLoop(nb.brown, .8)), rumLP = fl("lowpass", 60, .9), rumG = gn(0); rum.connect(rumLP); rumLP.connect(rumG); rumG.connect(bed);
+    const sub = keep(A.createOscillator()), subG = gn(0), lfo = keep(A.createOscillator()), lfoD = gn(0); sub.type = "sine"; sub.frequency.value = 33; lfo.frequency.value = .5; sub.connect(subG); subG.connect(bed); lfo.connect(lfoD); lfoD.connect(subG.gain); sub.start(); lfo.start();
+    // 2. distorted drone: detuned saws and a tritone, driven harder into a shaper as the signal fails, drifting in pitch
+    const drPre = gn(1), shp = A.createWaveShaper(), drLP = fl("lowpass", 300, .8), drG = gn(0), drift = keep(A.createOscillator()), driftG = gn(10);
+    shp.curve = softClip; shp.oversample = "4x"; drift.frequency.value = .11; drift.connect(driftG); drift.start();
+    [[49, "sawtooth", .5], [49.7, "sawtooth", .5], [69.3, "sawtooth", .4], [98.4, "square", .22]].forEach(([f, ty, v]) => { const o = keep(A.createOscillator()), og = gn(v); o.type = ty; o.frequency.value = f; driftG.connect(o.detune); o.connect(og); og.connect(drPre); o.start(); });
+    drPre.connect(shp); shp.connect(drLP); drLP.connect(drG); drG.connect(bed);
+    // a thin dissonant wail under the noise
+    const whT = gn(.5), whG = gn(0), tl = keep(A.createOscillator()), tlD = gn(.5); tl.frequency.value = 4.7; tl.connect(tlD); tlD.connect(whT.gain); tl.start();
+    [466.2, 493.9, 233.1].forEach(f => { const o = keep(A.createOscillator()); o.type = "sine"; o.frequency.value = f; o.connect(whT); o.start(); }); whT.connect(whG); whG.connect(bed);
+    // 3. electrical hum (50 Hz mains and its harmonic)
+    const hum = keep(A.createOscillator()), hum2 = keep(A.createOscillator()), humLP = fl("lowpass", 420, .7), hum2G = gn(.4), humG = gn(0); hum.type = "sawtooth"; hum.frequency.value = 50; hum2.type = "square"; hum2.frequency.value = 100;
+    hum.connect(humLP); hum2.connect(hum2G); hum2G.connect(humLP); humLP.connect(humG); humG.connect(bed); hum.start(); hum2.start();
+    // 4. television static, crackling at random, plus a wandering band-limited layer for interference
+    const st = keep(noiseLoop(nb.white, 1)), stHP = fl("highpass", 900, .5), stLP = fl("lowpass", 9500, .5), stCr = gn(1), stG = gn(0); st.connect(stHP); stHP.connect(stLP); stLP.connect(stCr); stCr.connect(stG); stG.connect(bed);
+    const st2 = keep(noiseLoop(nb.white, 1.3)), bp = fl("bandpass", 2400, 1.4), bpG = gn(0); st2.connect(bp); bp.connect(bpG); bpG.connect(bed);
+    DA = { A, out, bed, src, rumG, rumLP, subG, lfo, lfoD, drPre, drLP, drG, driftG, whG, humG, stG, stCr, bp, bpG, gateUntil: 0, gateV: 1, floor: 0, I: 0, nb };
+  } catch (e) { DA = null; }
+}
+function daUpdate(I, fadeK) {   // per frame: every layer follows the same intensity as the picture
+  if (!DA) return; const A = DA.A, n = A.currentTime, T = (p, v, k) => p.setTargetAtTime(v, n, k || .06), i15 = Math.pow(I, 1.5), i2 = I * I, body = 1 - .78 * fadeK;   // during the fade the body of the sound drains, the static stays
+  DA.I = I;
+  T(DA.rumG.gain, (.06 + .55 * i15) * body); T(DA.rumLP.frequency, 55 + 110 * I);
+  T(DA.subG.gain, (.03 + .3 * I) * body); T(DA.lfoD.gain, (.03 + .3 * I) * .55 * body); T(DA.lfo.frequency, .45 + 2.6 * i2, .2);
+  T(DA.drPre.gain, 1 + 13 * i15); T(DA.drLP.frequency, 260 + 1700 * I); T(DA.drG.gain, (.03 + .2 * I) * body); T(DA.driftG.gain, 8 + 70 * I);
+  T(DA.whG.gain, .035 * i2 * body); T(DA.humG.gain, (.015 + .09 * I) * body);
+  T(DA.stG.gain, Math.max(.015 + .42 * i15, DA.floor));
+  DA.stCr.gain.setTargetAtTime(n < DA.gateUntil ? DA.gateV : rnd(.35, 1), n, .012);   // the crackle
+}
+function daEvent(kind, dur, amp) {   // a visual signal event has just happened: put its sound on top
+  if (!DA || muted) return; const A = DA.A, n = A.currentTime, d = dur / 1000, I = DA.I;
+  if (kind === "tear") { const g = DA.bpG.gain; g.cancelScheduledValues(n); g.setValueAtTime(0, n); g.linearRampToValueAtTime(.12 + .3 * amp * (.4 + I), n + .008); g.linearRampToValueAtTime(0, n + d);
+    DA.bp.frequency.cancelScheduledValues(n); DA.bp.frequency.setValueAtTime(rnd(900, 5200), n); DA.bp.frequency.linearRampToValueAtTime(rnd(900, 5200), n + d); staticCrash(18, .05 + .1 * I, DA.bed); }
+  else if (kind === "drop") { DA.gateUntil = n + d; DA.gateV = 2; staticCrash(d * 900, .06 + .12 * I, DA.bed); }
+  else if (kind === "dip") { DA.gateUntil = n + d; DA.gateV = .06; }   // a moment of dropout
+  else if (kind === "roll") { const o = A.createOscillator(), g = actxGain(0); o.type = "sine"; o.frequency.setValueAtTime(70, n); o.frequency.exponentialRampToValueAtTime(rnd(260, 520), n + d); g.gain.setValueAtTime(0, n); g.gain.linearRampToValueAtTime(.06 + .08 * I, n + .03); g.gain.linearRampToValueAtTime(0, n + d); o.connect(g); g.connect(DA.bed); o.start(n); o.stop(n + d + .05); }
+  else if (kind === "ca") { const o = A.createOscillator(), g = actxGain(0); o.type = "square"; o.frequency.value = 120; g.gain.setValueAtTime(0, n); g.gain.linearRampToValueAtTime(.025 + .05 * I, n + .01); g.gain.linearRampToValueAtTime(0, n + d); o.connect(g); g.connect(DA.bed); o.start(n); o.stop(n + d + .05); }
+}
+function daImpact() {   // contact: a deep, short hit, synchronised with the shake
+  if (!DA) return; const A = DA.A, n = A.currentTime, out = DA.out;
+  DA.bed.gain.cancelScheduledValues(n); DA.bed.gain.setValueAtTime(1, n); DA.bed.gain.setTargetAtTime(.35, n, .01); DA.bed.gain.setTargetAtTime(1, n + .12, .25);   // the bed ducks so the hit lands
+  const o = A.createOscillator(), g = actxGain(0); o.type = "sine"; o.frequency.setValueAtTime(82, n); o.frequency.exponentialRampToValueAtTime(24, n + .9); g.gain.setValueAtTime(0, n); g.gain.linearRampToValueAtTime(.95, n + .008); g.gain.exponentialRampToValueAtTime(.001, n + 1.3); o.connect(g); g.connect(out); o.start(n); o.stop(n + 1.4);
+  const nz = A.createBufferSource(), lp = actxFilter("lowpass", 700, .8), ng = actxGain(0); nz.buffer = DA.nb.brown; lp.frequency.setValueAtTime(700, n); lp.frequency.exponentialRampToValueAtTime(70, n + .55); ng.gain.setValueAtTime(0, n); ng.gain.linearRampToValueAtTime(.9, n + .006); ng.gain.exponentialRampToValueAtTime(.001, n + .75); nz.connect(lp); lp.connect(ng); ng.connect(out); nz.start(n, Math.random() * 2); nz.stop(n + .8);
+  const c = A.createOscillator(), cs = A.createWaveShaper(), cg = actxGain(0); c.type = "triangle"; c.frequency.setValueAtTime(150, n); c.frequency.exponentialRampToValueAtTime(45, n + .2); cs.curve = hardClip; cg.gain.setValueAtTime(0, n); cg.gain.linearRampToValueAtTime(.45, n + .004); cg.gain.exponentialRampToValueAtTime(.001, n + .25); c.connect(cs); cs.connect(cg); cg.connect(out); c.start(n); c.stop(n + .3);
+}
+function daBurst() {   // the final burst of static, straight into the fade
+  if (!DA) return; const A = DA.A, n = A.currentTime, out = DA.out; DA.floor = .5;
+  const s = A.createBufferSource(), hp = actxFilter("highpass", 150), pre = actxGain(5), cl = A.createWaveShaper(), g = actxGain(0); s.buffer = DA.nb.white; s.loop = true; cl.curve = hardClip;
+  g.gain.setValueAtTime(0, n); g.gain.linearRampToValueAtTime(.85, n + .006); g.gain.setValueAtTime(.85, n + .24); g.gain.exponentialRampToValueAtTime(.2, n + .8); g.gain.linearRampToValueAtTime(0, n + 1.5);
+  s.connect(hp); hp.connect(pre); pre.connect(cl); cl.connect(g); g.connect(out); s.start(n, Math.random() * 2); s.stop(n + 1.6);
+  const b = A.createOscillator(), bg = actxGain(0), r = A.createOscillator(), rg = actxGain(0); b.type = "sawtooth"; b.frequency.setValueAtTime(60, n); b.frequency.linearRampToValueAtTime(52, n + .5); bg.gain.setValueAtTime(0, n); bg.gain.linearRampToValueAtTime(.3, n + .01); bg.gain.exponentialRampToValueAtTime(.001, n + .6); b.connect(bg); bg.connect(out); b.start(n); b.stop(n + .7);
+  r.type = "sine"; r.frequency.setValueAtTime(2400, n); r.frequency.exponentialRampToValueAtTime(900, n + .3); rg.gain.setValueAtTime(0, n); rg.gain.linearRampToValueAtTime(.12, n + .005); rg.gain.exponentialRampToValueAtTime(.001, n + .32); r.connect(rg); rg.connect(out); r.start(n); r.stop(n + .4);
+}
+function daStop(d, fadeS) {   // silence everything and release every node (nothing is left looping)
+  if (!d) return; const n = d.A.currentTime;
+  try { d.out.gain.cancelScheduledValues(n); d.out.gain.setValueAtTime(d.out.gain.value, n); d.out.gain.linearRampToValueAtTime(0, n + fadeS); } catch (e) {}
+  setTimeout(() => { d.src.forEach(x => { try { x.stop(); } catch (e) {} }); try { d.out.disconnect(); } catch (e) {} }, fadeS * 1000 + 150);
+}
+function daCut() { const d = DA; DA = null; daStop(d, .02); }   // black is complete: the sound is cut
+function daKill() { const d = DA; DA = null; daStop(d, .03); }
+
+function ambStart() {   // the defeat screen's own bed: a low drone, a thin hiss, and a mains hum. Started once; stopped before anything new begins.
+  if (muted || AMB) return;
+  try {
+    actx = actx || new (window.AudioContext || window.webkitAudioContext)(); if (actx.state === "suspended") actx.resume();
+    const A = actx, n = A.currentTime, nb = noiseBufs(), gn = actxGain, fl = actxFilter, src = [], keep = x => (src.push(x), x), out = gn(0);
+    out.gain.setValueAtTime(0, n); out.gain.linearRampToValueAtTime(1, n + 2.5); out.connect(A.destination);
+    const dg = gn(.11), swell = keep(A.createOscillator()), swD = gn(.04); swell.frequency.value = .07; swell.connect(swD); swD.connect(dg.gain); swell.start(); dg.connect(out);
+    [[55, "sine", .5], [55.9, "sine", .5]].forEach(([f, ty, v]) => { const o = keep(A.createOscillator()), g = gn(v); o.type = ty; o.frequency.value = f; o.connect(g); g.connect(dg); o.start(); });
+    const sw = keep(A.createOscillator()), lp = fl("lowpass", 110, .7), sg = gn(.35); sw.type = "sawtooth"; sw.frequency.value = 27.5; sw.connect(lp); lp.connect(sg); sg.connect(dg); sw.start();
+    const hs = keep(noiseLoop(nb.white, 1)), hb = fl("bandpass", 4200, .6), hg = gn(.018); hs.connect(hb); hb.connect(hg); hg.connect(out);
+    const hm = keep(A.createOscillator()), hmg = gn(.02); hm.type = "sine"; hm.frequency.value = 50; hm.connect(hmg); hmg.connect(out); hm.start();
+    AMB = { A, out, src, nb };
+  } catch (e) { AMB = null; }
+}
+function ambPulse(ms, amp) {   // a swell of interference, in step with the picture's own
+  if (!AMB || muted) return; const A = AMB.A, n = A.currentTime, d = ms / 1000;
+  try { const s = A.createBufferSource(), hp = actxFilter("highpass", 1500), g = actxGain(0), o = A.createOscillator(), og = actxGain(0);
+    s.buffer = AMB.nb.white; s.connect(hp); hp.connect(g); g.gain.setValueAtTime(0, n); g.gain.linearRampToValueAtTime(.05 + .06 * amp, n + .01); g.gain.linearRampToValueAtTime(0, n + d); g.connect(AMB.out); s.start(n, Math.random() * 2, d + .05);
+    o.type = "sawtooth"; o.frequency.setValueAtTime(rnd(90, 160), n); o.frequency.linearRampToValueAtTime(rnd(50, 90), n + d); og.gain.setValueAtTime(0, n); og.gain.linearRampToValueAtTime(.02 + .015 * amp, n + .01); og.gain.linearRampToValueAtTime(0, n + d); o.connect(og); og.connect(AMB.out); o.start(n); o.stop(n + d + .05); } catch (e) {}
+}
+function ambStop(fadeS) { const a = AMB; AMB = null; if (!a) return; daStop(a, fadeS); }
+
+/* ---------- The headline of the defeat screen is drawn to a canvas and fed through the signal shader, so it tears and splits like a real broadcast ---------- */
+const TT = { c: document.createElement("canvas"), tex: null };
+function paintEndTitle() {
+  const dpr = Math.min(window.devicePixelRatio || 1, 1.5), W = Math.max(8, Math.round(stage.clientWidth * dpr)), H = Math.max(8, Math.round(stage.clientHeight * dpr));
+  if (!TT.tex || TT.c.width !== W || TT.c.height !== H) { TT.c.width = W; TT.c.height = H; if (TT.tex) TT.tex.dispose(); TT.tex = new THREE.CanvasTexture(TT.c); TT.tex.minFilter = THREE.LinearFilter; TT.tex.generateMipmaps = false; }
+  const c = TT.c.getContext("2d"), F = '"Press Start 2P","Courier New",monospace', title = $("overTitle").textContent || "GAME OVER", sub = $("overSub").textContent || "";
+  const ts = Math.floor(Math.min(W * .09, H * .125, 110 * dpr)), ss = Math.max(7 * dpr, Math.floor(Math.min(W * .02, H * .028, 15 * dpr)));
+  c.fillStyle = "#000"; c.fillRect(0, 0, W, H); c.textAlign = "center"; c.textBaseline = "middle";
+  c.font = Math.floor(ss * .95) + "px " + F; c.fillStyle = "#6f8184"; c.fillText("CH 03  /  SIGNAL OVERRIDDEN", W / 2, H * .085);
+  c.font = ts + "px " + F; c.shadowColor = "rgba(150,16,30,.85)"; c.shadowBlur = ts * .4; c.fillStyle = "#d63a46"; c.fillText(title, W / 2, H * .2); c.shadowBlur = 0;
+  c.font = ss + "px " + F; c.fillStyle = "#a4aeae"; const words = sub.split(/\s+/), lines = []; let cur = "";
+  words.forEach(w => { const tryL = cur ? cur + " " + w : w; if (c.measureText(tryL).width > W * .86 && cur) { lines.push(cur); cur = w; } else cur = tryL; }); if (cur) lines.push(cur);
+  lines.slice(0, 4).forEach((l, n) => c.fillText(l, W / 2, H * .2 + ts * .5 + ss * 2.6 + n * ss * 2.1));
+  TT.tex.needsUpdate = true;
+}
+window.__endResize = () => { if (DF.screen) paintEndTitle(); };
+if (document.fonts && document.fonts.ready) document.fonts.ready.then(() => { if (DF.screen) paintEndTitle(); });
+
 function handFrame(t) {
   const rk = (t - ringT) / 700; ring.material.opacity = rk < 1 ? .8 * (1 - rk) : 0; if (rk < 1) { ring.position.set(ringAt.x, .245, ringAt.z); ring.scale.setScalar(1 + rk * 4); }
   body.rotation.x = lean; dealer3.updateMatrixWorld(true);
   const SH = [1, -1].map(s => body.localToWorld(new THREE.Vector3(s * SHO.x, SHO.y, 0))), hs = HS();
-  let leanT = D.on ? D.lean : REST_LEAN + Math.sin(t * .0006) * .015; heldStone.visible = false; heldStone.scale.set(SK, .45 * SK, SK);
+  let leanT = DF.on ? REST_LEAN : REST_LEAN + Math.sin(t * .0006) * .015; heldStone.visible = false; heldStone.scale.set(SK, .45 * SK, SK);
   hands.forEach((h, i) => {
     const S = SH[i];
-    if (D.on && D.e > 2800) {   // the death: his hands let go of the desk, swing at his sides as he walks, then rise and close on your throat
-      const e = D.e; camera.getWorldDirection(camDir); const sw = Math.sin(D.ph * Math.PI + i * Math.PI) * .5 * D.walk;
-      const hang = body.localToWorld(new THREE.Vector3(h.s * 1.95, .2, .55 + sw)), hu = ease(clamp01((e - 2800) / 500));
-      let W = restW(h).lerp(hang, hu), scl = hs, curl = .3 + .1 * (1 - hu), spread = .15, tilt = .06 + 1.2 * hu;
-      if (e > 8200) {
-        const C = camera.position.clone().addScaledVector(camDir, 2.3); C.x += h.s * .8; const M = camera.position.clone().addScaledVector(camDir, 4.4); M.x += h.s * 2.3; M.y -= .2;
-        const u1 = ease(clamp01((e - 8200) / 750)), a2 = Math.pow(clamp01((e - 8950) / 450), 3);
-        W = hang.clone().lerp(M, u1); W.y += Math.sin(Math.PI * u1) * .8; if (a2 > 0) W.lerp(C, a2);
-        scl = hs * (1 + .25 * u1 + .9 * a2); curl = -.2; spread = .55 + .2 * a2; tilt = 1.26 - 1.2 * u1;
-        if (e > 9350) curl = -.2 + 1.7 * clamp01((e - 9350) / 120);
-      }
-      pose(h, W, Math.atan2(W.x - S.x, W.z - S.z), tilt, curl, 0, spread, scl, S, t);
-      if (i === 0 && !D.hit && e > 9400) { D.hit = true; stage.classList.remove("shake"); void stage.offsetWidth; stage.classList.add("shake"); thud(true); setTimeout(() => thud(true), 140); setTimeout(() => thud(true), 330); sting(false); }
-      return;
-    }
+    if (DF.on && DF.e >= DT.raise0 && DF.cp) { dfHand(h, i, S, t, hs); return; }   // the defeat: his hands rise and reach for you
     if (!(H.on && H.h === h)) {   // resting: fingertips are planted on the desk, so the hand sits on its fingers instead of digging through the wood
       const cu = .22 + Math.pow(Math.max(0, Math.sin(t * .0007 + i * 3)), 8) * .06, W = restW(h), ry = rYaw(h), tips = [...h.fingers, h.thumb].map(f => f.userData.tip);
       pose(h, W, ry, .06, cu, .5, .1, hs, S, t);
@@ -1031,30 +1360,32 @@ function thump() {
 function frame3d(t) {
   requestAnimationFrame(frame3d);
   if (phase === "hall") { hallFrame(t); return; }
-  if (t - lastDraw >= 50) { lastDraw = t; drawBoard(t); tex.needsUpdate = true; }
+  const dtF = lastFrameT ? Math.min(.05, Math.max(.001, (t - lastFrameT) / 1000)) : .016; lastFrameT = t;
+  if (DF.screen) { if (Post.ok) dfScreenFrame(t); return; }   // the defeat screen is only the signal shader: the room is not drawn
+  if (t - lastDraw >= 50 && !DF.frozen) { lastDraw = t; drawBoard(t); tex.needsUpdate = true; }
   const p = view.p, over = !!Game.state.over;
-  if (t > blackoutUntil && Math.random() < .0012 + p * .002) blackoutUntil = t + 90 + Math.random() * 160;
-  const out = t < blackoutUntil, target = lightsOut ? .04 : out ? .12 : (endAnim === "win" ? 2.4 : endAnim === "wake" ? .7 : endAnim === "lose" ? .3 : 1.3) * (.9 + .1 * Math.sin(t * .013) * Math.random());
+  if (t > blackoutUntil && !DF.on && Math.random() < .0012 + p * .002) blackoutUntil = t + 90 + Math.random() * 160;
+  const out = t < blackoutUntil, target = lightsOut ? .04 : out ? .12 : (endAnim === "win" ? 2.4 : endAnim === "wake" ? .7 : endAnim === "lose" ? .4 : 1.3) * (DF.frozen ? .95 : .9 + .1 * Math.sin(t * .013) * Math.random());
   spotLevel += (target - spotLevel) * (lightsOut ? .03 : .5); const ik = introStart === null ? 0 : 1 - Math.pow(1 - Math.max(0, Math.min(1, (t - introStart - 2200) / 4500)), 3), lk = ik > 0 && ik < 1 && Math.random() < .35 ? .12 : ik; spot.intensity = spotLevel * lk;
   candles.forEach((c, n) => { const f = lightsOut || out || endAnim === "lose" ? .1 : .75 + .25 * Math.sin(t * .013 + n * 2) * Math.random();
     c.light.intensity = .6 * f * lk * (endAnim === "win" ? 2.2 : 1); c.flame.scale.set(.9 + .1 * f, 1.9 * f, .9 + .1 * f); });
-  if (endAnim === "lose") loseDirector(t);
+  if (DF.on) dfTick(t);   // he stays in his chair: the director only moves his hands, his gaze and the camera
   else { const dz = (endAnim === "win" ? -17 : -9.4 + p * .4); dealer3.position.z += (dz - dealer3.position.z) * .02; dealer3.position.y += (-4.4 - dealer3.position.y) * .1; dealer3.position.x += -dealer3.position.x * .1; dealer3.rotation.y += -dealer3.rotation.y * .1;
     dealer3.scale.setScalar(dealer3.scale.x + (DS - dealer3.scale.x) * .05); robe.visible = false; lap.visible = true; chairG.position.z += -chairG.position.z * .1; chairG.rotation.y += -chairG.rotation.y * .1; }
-  head.rotation.x += ((endAnim === "win" ? .6 : endAnim === "lose" ? -.2 : p * .2 + (H.on ? .2 : 0) - lean * .45) - head.rotation.x) * .03; head.position.y = 5.0 + Math.sin(t * .0012) * .05;
-  const goal = endAnim === "lose" ? D.headY : H.on ? Math.max(-.5, Math.min(.5, H.T.x / 6)) : hover >= 0 ? Math.max(-.45, Math.min(.45, (cellXY(hover).x - BW / 2) / (BW / 2) * .5)) : 0;
+  if (DF.on) { const kk = 1 - Math.exp(-dtF * 3.5); head.rotation.x += (-REST_LEAN - .04 - head.rotation.x) * kk; head.position.y = 5.0; }   // level gaze, straight down the lens
+  else { head.rotation.x += ((endAnim === "win" ? .6 : p * .2 + (H.on ? .2 : 0) - lean * .45) - head.rotation.x) * .03; head.position.y = 5.0 + Math.sin(t * .0012) * .05; }
+  const goal = DF.on ? 0 : H.on ? Math.max(-.5, Math.min(.5, H.T.x / 6)) : hover >= 0 ? Math.max(-.45, Math.min(.45, (cellXY(hover).x - BW / 2) / (BW / 2) * .5)) : 0;
   head.rotation.y += (goal - head.rotation.y) * .05;
-  const gl = over ? (endAnim === "win" ? .35 : endAnim === "lose" ? 3.4 : 2.2) : 1 + p * .8; eyeLight.intensity += ((over ? (endAnim === "win" ? .15 : endAnim === "lose" ? 4 : 1.6) : .5 + p * .6) - eyeLight.intensity) * .05;
-  eyes.forEach(e => { e.scale.set(gl, t > blinkAt && t < blinkAt + 130 ? .1 : gl, gl); });
+  const gl = DF.on ? DF.glow : over ? (endAnim === "win" ? .35 : 2.2) : 1 + p * .8; eyeLight.intensity += ((DF.on ? 2.2 : over ? (endAnim === "win" ? .15 : 1.6) : .5 + p * .6) - eyeLight.intensity) * .05;
+  eyes.forEach(e => { e.scale.set(gl, !DF.on && t > blinkAt && t < blinkAt + 130 ? .1 : gl, gl); });
   if (t > blinkAt + 130) blinkAt = t + 2500 + Math.random() * 4000;
-  if (!muted && actx && (!over || endAnim === "lose") && t > nextBeat) { thump(); nextBeat = t + (endAnim === "lose" ? 650 : 1900 - 1200 * p); }
-  { const sh = endAnim === "lose" ? (D.hit ? .8 : .03 + .05 * D.walk) : 0, wk = WK.on ? ease(WK.k) : 1; jolt *= .86;
-    const np = new THREE.Vector3((Math.random() - .5) * sh + mouse.x * .9 + Math.sin(t * .0007) * .12 + (1 - ik) * Math.sin(t * .0004) * 6, cam.y * cam.k - mouse.y * .3 + (1 - ik) * 9 + jolt + (Math.random() - .5) * sh * .6, cam.z * cam.k * (1 - p * .07) + (1 - ik) * 16 + (Math.random() - .5) * sh),
+  if (!muted && actx && !over && t > nextBeat) { thump(); nextBeat = t + 1900 - 1200 * p; }
+  { jolt *= .86;
+    const np = new THREE.Vector3(mouse.x * .9 + Math.sin(t * .0007) * .12 + (1 - ik) * Math.sin(t * .0004) * 6, cam.y * cam.k - mouse.y * .3 + (1 - ik) * 9 + jolt, cam.z * cam.k * (1 - p * .07) + (1 - ik) * 16),
       lt = new THREE.Vector3(0, 1.6, -3);
-    if (endAnim === "lose" && D.look > 0) lt.lerp(head.getWorldPosition(new THREE.Vector3()), D.look);
-    if (wk < 1) { np.copy(new THREE.Vector3(1.8 + Math.sin(t * .0009) * .05, -5.75 + Math.sin(t * .0013) * .03, 11.8).lerp(np, wk)); lt.copy(new THREE.Vector3(-1.5, 2.4, -4).lerp(lt, wk)); }
-    camera.position.copy(np); camera.lookAt(lt); if (wk < 1) camera.rotateZ(1.25 * (1 - wk)); }
-  for (let i = 0; i < 120; i++) { dp[i * 3 + 1] += endAnim === "win" ? .03 : -.004; if (dp[i * 3 + 1] < 0) dp[i * 3 + 1] = 12; if (dp[i * 3 + 1] > 12) dp[i * 3 + 1] = 0; dp[i * 3] += Math.sin(t * .0003 + i) * .002; }
+    if (DF.on && DF.cp) dfCamera(np, lt);
+    camera.position.copy(np); camera.lookAt(lt); if (DF.on && DF.roll) camera.rotateZ(DF.roll); }
+  if (!DF.frozen) for (let i = 0; i < 120; i++) { dp[i * 3 + 1] += endAnim === "win" ? .03 : -.004; if (dp[i * 3 + 1] < 0) dp[i * 3 + 1] = 12; if (dp[i * 3 + 1] > 12) dp[i * 3 + 1] = 0; dp[i * 3] += Math.sin(t * .0003 + i) * .002; }
   dustG.attributes.position.needsUpdate = true;
   { const cells = Game.state.cells, ch = view.sc ? view.sc.flag : null;
     for (let i = 0; i < stones.length; i++) { const m = stones[i], v = ghost.size && ghost.has(i) ? ghost.get(i) : cells[i], u = m.userData;
@@ -1068,7 +1399,7 @@ function frame3d(t) {
     bellDome.position.y = k < .08 ? -.12 * (k / .08) : 0; bellDome.rotation.z = w * .12; bellDome.rotation.x = w * .08;
     bellG.visible = phase === "room" && !Game.state.over; bellM.emissiveIntensity = !bellG.visible ? 0 : !canBell() ? .12 : bellHover ? 1.1 : .5 + .4 * Math.sin(t * .008); }
   handFrame(t);
-  renderer.render(scene, camera);
+  if (SIG.on && Post.ok) { Post.apply(t, SIG, null); Post.render(!(DF.on && SIG.fade <= .001)); } else renderer.render(scene, camera);   // through the signal shader during the defeat only
 }
 requestAnimationFrame(frame3d);
 
@@ -1377,8 +1708,8 @@ const Online = (() => {
 const secNames = ["top-left","top-centre","top-right","middle-left","centre","middle-right","bottom-left","bottom-centre","bottom-right"];
 let endSeq = false, endTimer = null;
 function resetStage() {   // everything the ending changed, back to the start of a game
-  endSeq = false; clearTimeout(endTimer); $("over").className = ""; lightsOut = false; endAnim = null; WK.on = false; WK.k = 1;
-  stage.classList.remove("lose", "win", "shake", "grab", "woozy"); D.on = false; D.hit = false; D.stand = false; D.look = 0; D.walk = 0; H.on = false; handBusy = false; heldStone.visible = false;
+  endSeq = false; clearTimeout(endTimer); $("over").className = ""; lightsOut = false; endAnim = null;
+  stage.classList.remove("lose", "win", "shake", "grab", "woozy", "dfx"); dfCancel(); H.on = false; handBusy = false; heldStone.visible = false;
   dealer3.position.set(0, -4.4, -9.4); dealer3.rotation.y = 0; dealer3.scale.setScalar(DS); robe.visible = false; lap.visible = true; chairG.position.z = 0; chairG.rotation.y = 0;
 }
 function onEnd(s) {
@@ -1391,10 +1722,10 @@ function onEnd(s) {
 }
 function showOver(s, kind) {
   const w = s.over.winner, t = $("overTitle"), sub = $("overSub");
-  endAnim = kind === "lose" ? "wake" : kind; $("over").className = kind + (kind === "lose" ? " wake" : "");
+  endAnim = kind; $("over").className = kind + (kind === "lose" && !Post.ok ? " nogl" : "");
   if (kind === "win") { lightsOut = false; stage.classList.add("win"); sting(true); }
-  $("getUp").textContent = kind === "lose" ? "GET UP" : "SIT DOWN AGAIN"; $("getUp").disabled = false;
-  clearTimeout(showOver.t); showOver.t = setTimeout(() => $("getUp").click(), 9000);   // you get up on your own after a moment (Space or Enter does it sooner)
+  $("getUp").textContent = "SIT DOWN AGAIN"; $("getUp").disabled = false;
+  clearTimeout(showOver.t); showOver.t = setTimeout(() => $("getUp").click(), kind === "lose" ? 20000 : 9000);   // you get up on your own after a moment (Space or Enter does it sooner)
   t.classList.toggle("live", !!botSide && w === 3 - botSide);
   if (!w) { t.textContent = "STALEMATE"; sub.textContent = "Nobody leaves. Nobody wins."; }
   else if (!botSide) { t.textContent = (w === 1 ? "BLACK" : "WHITE") + " WINS"; sub.textContent = "The table is hungry. It will ask again."; }
@@ -1405,22 +1736,21 @@ function showOver(s, kind) {
     $("finalBox").innerHTML = `<h3>FINAL SCORE${o.dead1 + o.dead2 ? ` - ${o.dead1 + o.dead2} DEAD STONE${o.dead1 + o.dead2 === 1 ? "" : "S"} REMOVED` : ""}</h3><table><tr><th></th><th>Champion</th><th>Other</th><th>Prisoners</th><th>Komi</th><th>Total</th></tr>` +
       [me, op].map((p, n) => `<tr class="${n === 0 ? "total" : ""}"><td>${who(p)}</td><td>${g("c", p)} x 2 = ${2 * g("c", p)}</td><td>${g("o", p)}</td><td>${g("p", p)}</td><td>${komiOf(p)}</td><td>${p === 1 ? o.a1 : o.a2}</td></tr>`).join("") + `</table>`; }
   Online.renderOver(); $("over").classList.add("show");
+  if (kind === "lose") { if (Post.ok) paintEndTitle(); ambStart(); }   // the transmission comes up with its own quiet, unsettling bed
 }
-async function loseSequence(s) {   // he stands, walks round the table and kills you; black; you wake on the floor with the result in front of you
-  const bo = $("blackout"), my = s; endAnim = "lose"; lightsOut = false; D.on = true; D.hit = false; D.stand = false; D.t0 = performance.now(); stage.classList.add("lose");
-  await new Promise(r => { const k = setInterval(() => { if (D.hit || !endSeq) { clearInterval(k); r(); } }, 50); }); if (!endSeq) return;
-  await wait(400); bo.classList.add("on"); await wait(1100); if (!endSeq) return;
-  bo.style.transition = "none"; lidsEl.style.display = "block"; lidsSet(""); bo.classList.remove("on"); void bo.offsetWidth; bo.style.transition = "";
-  dealer3.position.set(0, -4.4, -9.4); dealer3.rotation.y = 0; dealer3.scale.setScalar(DS); robe.visible = false; lap.visible = true; chairG.position.z = 0; chairG.rotation.y = 0;
-  D.on = false; D.hit = false; D.look = 0; D.walk = 0; stage.classList.remove("lose", "shake"); stage.classList.add("woozy"); WK.on = true; WK.k = 0; lightsOut = false; endAnim = "wake"; jolt = 0;
-  await wait(500); thump(); lidsSet("half"); await wait(700); lidsSet("fast"); await wait(200); lidsSet("open"); thump();
-  showOver(s, "lose"); await wait(1100); stage.classList.remove("woozy"); await wait(200); lidsEl.style.display = "none";
+function loseSequence(s) {   // he reaches through the screen (see dfTick). Runs once: onEnd() is guarded by endSeq and this by DF
+  if (DF.on || DF.screen) return;
+  endAnim = "lose"; lightsOut = false; jolt = 0; stage.classList.add("dfx");
+  Object.assign(DF, { on: true, screen: false, s, e: 0, t0: lastFrameT || performance.now(), last: lastFrameT || performance.now(), f: {}, frozen: false, roll: 0, sh: 0, holdMs: 0 }); DF.base.copy(dealer3.position);
+  Object.assign(SIG, SIGN(), { on: Post.ok }); for (const k in EVT) delete EVT[k];
+  bedDuck(1.6); daStart();
 }
-$("getUp").onclick = async () => {   // get up off the floor (or sit back down) and play again
-  const b = $("getUp"); if (b.disabled) return; b.disabled = true; clearTimeout(showOver.t); const bo = $("blackout"), lose = WK.on; $("over").classList.remove("show");
-  if (lose) { await hAnim(2600, e => { WK.k = e; }, x => x); footstep(); await wait(200); }
+$("getUp").onclick = async () => {   // sit back down and play again
+  const b = $("getUp"); if (b.disabled) return; b.disabled = true; clearTimeout(showOver.t); const bo = $("blackout"), lose = DF.screen; $("over").classList.remove("show");
+  if (lose) { staticCrash(280, .22); DF.leave = performance.now(); ambStop(.1); await wait(340); bo.style.transition = "none"; bo.classList.add("on"); void bo.offsetWidth; bo.style.transition = ""; }   // the transmission dies in a crash of static
   else { bo.classList.add("on"); await wait(1500); }
-  applySize(selSize); say(pick(Game.mode === 4 ? LINES.start4 : LINES.start)); if (!lose) { await wait(250); bo.classList.remove("on"); }
+  applySize(selSize); say(pick(Game.mode === 4 ? LINES.start4 : LINES.start));
+  await wait(lose ? 150 : 250); bo.classList.remove("on");
 };
 function who(p) { return !botSide ? (p === 1 ? "BLACK" : "WHITE") : p === 3 - botSide ? "YOU" : "DEALER"; }
 const komiOf = p => p === 2 ? Game.KOMI : 0;   // White (the second player) gets komi, as in Go
