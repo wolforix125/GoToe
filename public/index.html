@@ -155,6 +155,10 @@ body{height:100dvh}
 @keyframes tvFlick{0%,100%{opacity:1}31%{opacity:.8}32%{opacity:1}67%{opacity:.5}68%{opacity:.95}69%{opacity:1}}
 #over.lose.ifr>*{transform:translateX(var(--ix,0px)) skewX(var(--is,0deg));filter:brightness(var(--ib,1));text-shadow:2px 0 rgba(200,30,50,.5),-2px 0 rgba(30,200,220,.4)}
 @media (prefers-reduced-motion:reduce){#over.lose.show #finalBox,#over.lose.show #lb,#over.lose.show #submitStatus,#over.lose.show .row,#over.lose.nogl #overTitle{animation:none}#over.lose.ifr>*{transform:none}}
+#tut{position:absolute;left:50%;bottom:3%;transform:translateX(-50%);z-index:11;display:none;width:min(560px,92vw);background:rgba(10,6,8,.94);border:3px solid #6b5236;box-shadow:0 0 0 2px #000;padding:10px 14px;font-size:9px;line-height:2;color:var(--bone)}
+#tut.show{display:block} #tut b{color:var(--grn);font-weight:normal} #tut .dim{color:var(--dim);font-size:8px}
+#tut .tr{display:flex;gap:8px;justify-content:space-between;align-items:center;margin-top:8px} #tut .hint{color:var(--grn)}
+body.tut #netToast{display:none!important}
 </style>
 <script src="https://cdnjs.cloudflare.com/ajax/libs/three.js/r128/three.min.js"></script>
 <script src="https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2.45.4/dist/umd/supabase.js"></script>
@@ -167,6 +171,7 @@ body{height:100dvh}
     <div class="wvmenu" id="wvMenu"><div class="wvwho">PLAYING AS: <span id="netTag"></span></div>
       <div class="wvgrid"><button class="ctl" id="acctBtn">SIGN IN</button><button class="ctl" id="lbBtn">LEADERBOARD</button><button class="ctl" id="howBtn">HOW TO PLAY</button><button class="ctl" id="soundBtn">SOUND: ON</button></div><button class="ctl" id="sizeBtn" style="margin-top:8px">BOARD: 3x3</button><div class="wvwho" id="sizeNote" style="margin:8px 0 0;font-size:7px;line-height:1.8"></div></div></div><div id="story"></div>
   <div id="netToast"></div>
+  <div id="tut"><b>THE DEALER</b> <span class="dim" id="tutN"></span><div id="tutTxt"></div><div class="tr"><button class="ctl" id="tutSkip">SKIP TUTORIAL</button><button class="ctl" id="tutNext">NEXT</button></div></div>
   <div id="howPanel" class="modal"><div id="howBox" class="lbbox"></div><button class="ctl" id="howClose">Close</button></div>
   <div id="lbPanel" class="modal"><div id="lb2" class="lbbox"></div><button class="ctl" id="lbClose">Close</button></div>
   <div id="acctPanel" class="modal"><div id="acctBox" class="lbbox"></div><button class="ctl" id="acctClose">Close</button></div>
@@ -185,6 +190,7 @@ body{height:100dvh}
     <tr><td>White</td><td id="st2"></td><td id="te2"></td><td id="bo2"></td><td id="ko2"></td><td id="ar2"></td></tr>
   </table></div>
     <details class="panel"><summary>How to play</summary>
+    <p><button class="ctl" id="tutBtn">PLAY THE TUTORIAL</button></p>
     <p>Click a cell on the table to place a stone. Black goes first. Where your stone sits inside its section decides which section your opponent must play in next.</p>
     <p>Captures are Go's, live. Your uniquely longest chain is your Champion Chain: it cannot be captured and each of its stones scores 2.</p>
     <p>The bell is the pass button. Two passes in a row end the game. Score = Champion x 2 + other living stones + prisoners, and White gets 7 komi.</p>
@@ -435,9 +441,10 @@ function ding() {   // the bell's tone
       g.gain.setValueAtTime(v, t); g.gain.exponentialRampToValueAtTime(.001, t + d); o.connect(g); g.connect(actx.destination); o.start(t); o.stop(t + d + .05); }); } catch (e) {}
 }
 function capSfx(n) { thud(true); setTimeout(() => thud(true), 120); }
+const Tut = { on: false, target: -1 };   // the tutorial round (see the TUTORIAL block at the end of the script)
 let botSide = 2, botTimer = null;                       // 0 = two players
 const isBotTurn = () => botSide !== 0 && !Game.state.over && Game.state.turn === botSide;
-const canBell = () => phase === "room" && !Game.state.over && !isBotTurn() && !handBusy;   // the bell is the pass button: always yours on your turn
+const canBell = () => phase === "room" && !Tut.on && !Game.state.over && !isBotTurn() && !handBusy;   // the bell is the pass button: always yours on your turn
 function ringBell() {   // human passes
   if (!canBell() || endSeq) return;
   clearTimeout(botTimer); ding(); bellRung = performance.now();
@@ -507,7 +514,7 @@ function drawBoard(t) {
     for (let i = 0; i < NS; i++) { const x = sx + (i % GN) * TILE, y = sy + Math.floor(i / GN) * TILE;
       rect(x, y, TILE, TILE, C.line); rect(x, y, TILE - 1, TILE - 1, C.cell); }
   }
-  for (let i = 0; i < NC; i++) if (Game.legal(i) && !isBotTurn()) { const p = cellXY(i); rect(p.x + 7, p.y + 7, 2, 2, "#8b6b4a"); }
+  for (let i = 0; i < NC; i++) if (Game.legal(i) && !isBotTurn() && !Tut.on) { const p = cellXY(i); rect(p.x + 7, p.y + 7, 2, 2, "#8b6b4a"); }
   for (let k = 0; k < NS; k++) if (view.active[k]) {
     const sx = BX + (k % GN) * STEP, sy = BY + Math.floor(k / GN) * STEP, col = blinkOn ? C.red : C.dimred;
     rect(sx - 1, sy - 1, SECW + 2, 1, col); rect(sx - 1, sy + SECW, SECW + 2, 1, col);
@@ -518,10 +525,15 @@ function drawBoard(t) {
     [[0, 0], [TILE - 3, 0], [0, TILE - 3], [TILE - 3, TILE - 3]].forEach(([dx, dy]) => {
       rect(p.x + dx, p.y + dy, 3, 1, C.red); rect(p.x + dx + (dx ? 2 : 0), p.y + dy, 1, 3, C.red); });
   }
-  if (hover >= 0 && Game.legal(hover) && !isBotTurn()) {
+  if (hover >= 0 && Game.legal(hover) && !isBotTurn() && (!Tut.on || hover === Tut.target)) {
     const p = cellXY(hover);
     rect(p.x, p.y, TILE - 1, 1, C.grn); rect(p.x, p.y + TILE - 2, TILE - 1, 1, C.grn);
     rect(p.x, p.y, 1, TILE - 1, C.grn); rect(p.x + TILE - 2, p.y, 1, TILE - 1, C.grn);
+  }
+  if (Tut.on && Tut.target >= 0 && !s.cells[Tut.target]) {   // tutorial: the spot the dealer assigns pulses
+    const p = cellXY(Tut.target), col = blinkOn ? C.grn : "#2e6b25";
+    rect(p.x - 1, p.y - 1, TILE + 1, 2, col); rect(p.x - 1, p.y + TILE - 3, TILE + 1, 2, col); rect(p.x - 1, p.y - 1, 2, TILE + 1, col); rect(p.x + TILE - 3, p.y - 1, 2, TILE + 1, col);
+    rect(p.x + 6, p.y + 6, 3, 3, col);
   }
   for (let n = 0; n < 3; n++) if (Math.random() < .25) rect(0, Math.floor(Math.random() * BW), BW, 1, "rgba(0,0,0,.35)");   // static
 }
@@ -729,10 +741,10 @@ function aim(e) {
   const hit = ray.intersectObject(boardMesh)[0];
   hover = hit ? cellAt(Math.floor(hit.uv.x * BW), Math.floor((1 - hit.uv.y) * BW)) : -1;
   bellHover = canBell() && ray.intersectObject(bellG, true).length > 0; if (bellHover) hover = -1;
-  renderer.domElement.style.cursor = bellHover ? "pointer" : hover >= 0 && Game.legal(hover) && !isBotTurn() ? "crosshair" : "default";
+  renderer.domElement.style.cursor = bellHover ? "pointer" : hover >= 0 && Game.legal(hover) && !isBotTurn() && (!Tut.on || hover === Tut.target) ? "crosshair" : "default";
 }
 renderer.domElement.addEventListener("pointermove", e => phase === "room" ? aim(e) : hallAim(e));
-renderer.domElement.addEventListener("pointerdown", e => { if (phase !== "room") { hallClick(e); return; } aim(e); if (bellHover) { ringBell(); return; } if (hover >= 0 && !isBotTurn() && !handBusy && Game.legal(hover)) { const c = hover; handPlace(c, () => { const before = Game.state.cells.slice(), mover = Game.state.turn; if (Game.play(c)) { thud(false); afterPlace(before, mover); if (Game.full()) say(pick(LINES.full)); render(); } }); } });
+renderer.domElement.addEventListener("pointerdown", e => { if (phase !== "room") { hallClick(e); return; } aim(e); if (Tut.on) { Tut.click(hover); return; } if (bellHover) { ringBell(); return; } if (hover >= 0 && !isBotTurn() && !handBusy && Game.legal(hover)) { const c = hover; handPlace(c, () => { const before = Game.state.cells.slice(), mover = Game.state.turn; if (Game.play(c)) { thud(false); afterPlace(before, mover); if (Game.full()) say(pick(LINES.full)); render(); } }); } });
 
 // Dread: flicker, blackouts, heartbeat, the dealer leaning in as the board fills
 let blinkAt = 3000, blackoutUntil = 0, nextBeat = 2500, lightsOut = false, spotLevel = 1.3, introStart = null, endAnim = null;
@@ -1769,7 +1781,7 @@ function render() {
   }
   [1, 2].forEach(p => { $("st" + p).textContent = sc.stones[p]; $("te" + p).textContent = sc.champ[p]; $("bo" + p).textContent = s.pris[p]; $("ko" + p).textContent = komiOf(p); $("ar" + p).textContent = lv[p]; });
   const hud = $("hud"), me = botSide ? 3 - botSide : 1, op = 3 - me, n = sc.stones[1] + sc.stones[2];
-  hud.style.display = phase === "room" && !s.over ? "block" : "none";
+  hud.style.display = phase === "room" && !s.over && !Tut.on ? "block" : "none";
   const line = p => `${who(p)}: ${sc.champ[p] ? `champion ${sc.champ[p]} x2 + ` : ""}${sc.oth[p]} stones + ${s.pris[p]} prisoners${komiTxt(p)}`;
   const tail = s.passes === 1 ? (s.turn === me ? "the dealer passed: ring the bell to end the game, or play on" : "you passed: the dealer may play on or pass") : (!Game.anyLegal() && s.turn === me ? "no legal move: ring the bell" : "the bell passes; two passes in a row end the game");
   hud.innerHTML = `<div class="dim">${m4 ? "4x4 HARD" : "3x3"} | live captures | champion chain x2</div>${who(me)} <b>${lv[me]}</b> &nbsp;&nbsp; ${who(op)} <b>${lv[op]}</b><div class="dim">${line(me)}</div><div class="dim">${line(op)}</div><div class="dim">board ${n}/${NC} | ${tail}</div>`;
@@ -1790,7 +1802,8 @@ function applySize(n) {   // switch the whole table: geometry, board texture, st
   render();
 }
 $("sizeBtn").onclick = () => { if (MoveLog.moves.length) return; applySize(selSize === 3 ? 4 : 3); };
-$("howBtn").onclick = () => { $("howBox").innerHTML = "<h3>HOW TO PLAY - " + (selSize === 4 ? "4x4 HARD" : "3x3") + "</h3>" + HOWTO.map(t => `<p>${t}</p>`).join(""); $("howPanel").classList.add("show"); };
+$("howBtn").onclick = () => Tut.start();
+const oldHowText = () => { $("howBox").innerHTML = "<h3>HOW TO PLAY - " + (selSize === 4 ? "4x4 HARD" : "3x3") + "</h3>" + HOWTO.map(t => `<p>${t}</p>`).join(""); $("howPanel").classList.add("show"); };   // the old text-only rules panel, kept for reference (not wired to a button any more)
 $("howClose").onclick = () => $("howPanel").classList.remove("show");
 document.addEventListener("keydown", e => { if (e.key === "Escape") $("howPanel").classList.remove("show"); });
 $("soundBtn").onclick = () => {
@@ -1893,6 +1906,71 @@ async function enterRoom() {
   stage.classList.add("shake"); setTimeout(() => stage.classList.remove("shake"), 650); thud(true); thump();
   $("intro").classList.add("gone"); say(pick(Game.mode === 4 ? LINES.start4 : LINES.start));
 };
+
+/* ---------- TUTORIAL: "How to play" drops you straight into a scripted practice round on the normal 3x3 table (9x9 points) ----------
+   The dealer explains in the text box. The board only accepts the glowing cell he assigns; his own stones are placed by his hand.
+   No score panel, no HUD, no leaderboard, no submission: the game never ends here. To change the lesson, edit Tut.steps:
+     { t: text | () => text, you: cell }   you must place a stone on that cell (0..80, row*9+col) to continue
+     { t: text, deal: cell }               NEXT makes the dealer place a stone on that cell, then the lesson goes on
+     { t: text }                           text only, NEXT continues      { t: text, last: true }   final step: button starts a real game */
+(() => {
+  const box = $("tut"), txt = $("tutTxt"), nextB = $("tutNext"), cnt = $("tutN");
+  const sc = () => { const r = Game.score(), live = Game.live(), pr = Game.state.pris; return { r, live, pr }; };
+  const steps = [
+    { t: "Sit. This is a practice round, so nothing here counts: no score, no leaderboard. The table is 9x9 points in 3x3 sections. You are Black and move first, one stone per turn. I will tell you where to play." },
+    { t: "Place your first stone on the glowing point: the top-left point of the CENTRE section.", you: 30 },
+    { t: "See the red frame? Your stone sits at the TOP-LEFT of its section, so I must answer in the TOP-LEFT section of the table. Where you play inside a section decides where I must play next. (If that section is full or I have no legal move there, I may play anywhere.)", deal: 0 },
+    { t: "I played in the very corner. A stone's empty neighbours (up, down, left, right) are its liberties, and a corner stone has only two. Captures are live, as in Go: take away every liberty and the group is removed. You keep it as prisoners, 1 point each. Take its first liberty: the glowing point.", you: 1 },
+    { t: "Your stone sits top-centre in its section, so I must play in the top-centre section. I will pick the top-left point there, which sends you back to the top-left section.", deal: 3 },
+    { t: "Take my corner stone's last liberty on the glowing point.", you: 9 },
+    { t: "Captured! My stone left the table and you hold 1 prisoner. Suicide (a move that leaves your own group with no liberty) is illegal, and so is any move that repeats an earlier board position (ko).", deal: 27 },
+    { t: "I played top-left of the middle-left section, so you must play in the top-left section again. Join your two stones with the glowing point: stones touching up, down, left or right form a chain.", you: 10 },
+    { t: "Your three stones are one chain, strictly longer than any other chain you own (your lone centre stone is 1). That is your CHAMPION CHAIN. The zero-liberty rule cannot capture it, and each of its stones is worth 2 points. If two chains tie for longest you have no champion. Champion stones are drawn the biggest.", deal: 40 },
+    { t: () => { const { r, live, pr } = sc(); return `SCORE = champion stones x 2 + other living stones + prisoners. Right now you have ${r.champ[1]} x 2 + ${r.oth[1]} + ${pr[1]} prisoner = ${live[1]}. I have ${r.stones[2]} stones + ${pr[2]} prisoners + ${Game.KOMI} komi (White moves second, so White gets komi) = ${live[2]}. Empty points score nothing. The higher total wins.`; } },
+    { t: "THE BELL is the pass button. Ring it on your turn to pass. After a pass the other side may play on or pass too, and two passes in a row end the game. Groups with no liberty that are not a Champion Chain then count as dead prisoners. That is everything. Ready to play for real?", last: true }
+  ];
+  const settle = async () => { await wait(300); while (handBusy || H.on || ghost.size) await wait(150); await wait(350); };
+  const place = (c, thudLow) => new Promise(res => handPlace(c, () => { const before = Game.state.cells.slice(), mover = Game.state.turn; if (Game.play(c)) { thud(thudLow); afterPlace(before, mover); } render(); res(); }));
+  function show(i) {
+    Tut.i = i; const st = steps[i]; Tut.wait = st.you !== undefined ? "you" : null; Tut.target = st.you !== undefined ? st.you : -1;
+    cnt.textContent = `${i + 1}/${steps.length}`; const body = typeof st.t === "function" ? st.t() : st.t;
+    txt.innerHTML = ""; txt.append(body); if (st.you !== undefined) { const h = document.createElement("div"); h.className = "hint"; h.textContent = "Click the glowing point on the table."; txt.append(h); }
+    nextB.style.display = st.you !== undefined ? "none" : ""; nextB.disabled = false; nextB.textContent = st.last ? "PLAY FOR REAL" : "NEXT";
+  }
+  Object.assign(Tut, {
+    steps, i: 0, gen: 0, wait: null,
+    async start() {
+      if (Tut.on || endSeq) return;
+      if (phase !== "room") {   // straight from the hallway / waiver menu into the room: no walk, no door
+        clearInterval(narrT); $("story").style.opacity = 0; $("waiver").style.display = "none"; lidsEl.style.display = "none";
+        phase = "room"; hall.visible = false; scene.fog = roomFog; renderer.domElement.style.cursor = "default"; await enterRoom();
+      }
+      const g = ++Tut.gen; Tut.on = true; document.body.classList.toggle("tut", true); botSide = 0; clearTimeout(botTimer);
+      applySize(3); $("st1").closest(".panel").style.display = "none"; $("hud").style.display = "none"; $("tutBtn").style.display = "none";
+      box.classList.add("show"); say("Watch the box. Do as I say."); if (g === Tut.gen) show(0);
+    },
+    finish(realGame) {
+      Tut.gen++; Tut.on = false; Tut.target = -1; Tut.wait = null; document.body.classList.remove("tut"); box.classList.remove("show");
+      $("st1").closest(".panel").style.display = ""; $("tutBtn").style.display = ""; botSide = 2; clearTimeout(botTimer);
+      if (!playerName) playerName = (Online.state.profile && Online.state.profile.username) || "Guest";
+      applySize(3); say(pick(LINES.start));
+    },
+    click(c) {
+      if (Tut.wait !== "you" || handBusy) return;
+      if (c !== Tut.target) { if (c >= 0) say("Not there. Where I tell you."); return; }
+      const g = Tut.gen; Tut.wait = null; Tut.target = -1; nextB.style.display = "none";
+      place(c, false).then(settle).then(() => { if (Tut.on && g === Tut.gen) show(Tut.i + 1); });
+    }
+  });
+  nextB.onclick = async () => {
+    const st = steps[Tut.i], g = Tut.gen; if (nextB.disabled) return; if (st.last) { Tut.finish(true); return; }
+    nextB.disabled = true;
+    if (st.deal !== undefined) { await place(st.deal, true); await settle(); }
+    if (Tut.on && g === Tut.gen) show(Tut.i + 1);
+  };
+  $("tutSkip").onclick = () => Tut.finish(false);
+  $("tutBtn").onclick = () => { if (MoveLog.moves.length && !confirm("Leave the current game for the tutorial?")) return; Tut.start(); };
+})();
 applySize(3); say(pick(LINES.start)); Online.init();
 document.addEventListener("keydown", e => { try { if (actx && actx.state === "suspended") actx.resume(); } catch (x) {} if ((e.key === " " || e.key === "Enter") && $("over").classList.contains("show") && !/INPUT|TEXTAREA/.test((document.activeElement || {}).tagName || "")) { e.preventDefault(); $("getUp").click(); } });
 </script>
