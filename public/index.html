@@ -1831,9 +1831,9 @@ async function finale() {
 async function finOpen() {
   FIN.door = false; finCur = false; renderer.domElement.style.cursor = "default"; click(true);
   try { if (FIN.tune) FIN.tune.out.gain.setTargetAtTime(0, actx.currentTime, 1.2); } catch (e) {}
-  const bo = $("blackout"); bo.style.transition = "opacity 2.2s"; bo.style.background = "#fff"; bo.classList.add("on");
+  const bo = $("blackout"); bo.style.transition = "opacity 1.2s"; bo.style.background = "#000"; bo.classList.add("on");
   const fade = wait(2600); let built = true; try { buildOut(); } catch (e) { built = false; console.error(e); } await fade;
-  if (built) { try { await outsideRun(bo); return; } catch (e) { console.error(e); } }
+  if (built) { try { await outsideRun(bo); return; } catch (e) { console.error("GoToe forest scene failed:", e); } }
   bo.innerHTML = '<div style="position:absolute;inset:0;display:flex;align-items:center;justify-content:center;color:#2a2214;font-size:12px;letter-spacing:.2em;text-align:center;padding:20px">THE DOOR WAS NEVER LOCKED.</div>';
   await wait(6000); location.reload();
 }
@@ -2304,7 +2304,7 @@ function bushGeo() {
   return bake(parts);
 }
 function buildTerrain() {
-  const W = 1500, D = 1900, SX = LOWPOW ? 190 : 290, SZ = LOWPOW ? 240 : 370, g = new THREE.PlaneGeometry(W, D, SX, SZ); g.rotateX(-Math.PI / 2);
+  const W = 1500, D = 1900, SX = LOWPOW ? 105 : 145, SZ = LOWPOW ? 135 : 185, g = new THREE.PlaneGeometry(W, D, SX, SZ); g.rotateX(-Math.PI / 2);
   const p = g.attributes.position, n = p.count, col = new Float32Array(n * 3);
   for (let i = 0; i < n; i++) { const x = p.getX(i), z = p.getZ(i) + 500; p.setXYZ(i, x, terrainH(x, z), z); }
   g.computeVertexNormals(); const nr = g.attributes.normal;
@@ -2319,7 +2319,7 @@ function scatter(geo, pts, tint) {
   im.frustumCulled = false; im.instanceMatrix.needsUpdate = true; if (im.instanceColor) im.instanceColor.needsUpdate = true; return im;
 }
 function forestPoints() {
-  const rnd = mulb(20241217), out = { con: [], rain: [], conHi: [], rainHi: [], bush: [], rock: [], log: [] }, SP = LOWPOW ? 5.8 : 4.0;
+  const rnd = mulb(20241217), out = { con: [], rain: [], conHi: [], rainHi: [], bush: [], rock: [], log: [] }, SP = LOWPOW ? 12 : 9.5;
   const zones = [[-70, ZC + 12, 180, 1], [ZC + 12, ZC + 270, 180, 1], [-70, ZC + 12, 340, 1.9], [ZC + 12, ZC + 270, 340, 1.9]];   // the run, the lowland under the cliff, and (bigger, sparser) the slopes beyond
   zones.forEach(([z0, z1, hw, big], zi) => { const sp = SP * (big > 1 ? 2 : 1), hin = big > 1 ? 180 : 0; for (let z = z0; z < z1; z += sp) for (let x = -hw; x < hw; x += sp) {
     if (Math.abs(x) < hin) continue;
@@ -2455,7 +2455,7 @@ async function outsideRun(bo) {
   camera.far = 2200; camera.fov = 66; camera.updateProjectionMatrix();
   OUT.yawS = undefined; Object.assign(OUT, { T: 0, last: 0, mode: "walk", z: -3, v: 0, ph: 0, step: -1, fT: 0, yaw: Math.PI });
   OUT.scene.fog.density = .0028; if (OUT.snow) OUT.snow.visible = false; if (OUT.smoke) OUT.smoke.visible = false; phase = "out"; $("outFx").classList.add("on"); outAudioStart();
-  await wait(150); bo.style.transition = "opacity 2.4s"; bo.classList.remove("on");   // out of the white, into the snow
+  await wait(150); bo.style.background = "#000"; bo.style.transition = "opacity 1.8s"; bo.classList.remove("on");   // reveal the forest only after its scene is ready
   await new Promise(r => { OUT.resolve = r; });
   // The walk disappears into the trees; no cliff jump or impact, only a slow fade.
   bo.style.transition = "opacity 3.8s"; bo.classList.add("on"); bo.style.background = "#000";
@@ -2683,7 +2683,7 @@ async function islandEnter(bo) {
   FIN.on = false; FIN.door = false; FIN.freeze = false; finDoor.visible = false; stage.classList.remove("frz"); endSeq = false; lightsOut = false; endAnim = null;
   resetStage(); dealer3.position.set(0, -4.4, -8.7); dealer3.scale.setScalar(1.58); dealer3.rotation.set(0,0,0); Object.assign(LINES, SHARK_LINES); SHARK.on = true; document.querySelector(".panel.dealer b").textContent = "THE SHARK"; $("say").textContent = "";
   $("inv").style.display = ""; applySize(3); handBusy = true; IS.t0 = performance.now(); IS.u = 0; phase = "room"; oceanStart(); $("netToast") && 0;
-  bo.innerHTML = ""; bo.style.background = "#000"; await wait(120); bo.style.transition = "opacity 2.8s"; bo.classList.remove("on");
+  bo.innerHTML = ""; bo.style.background = "#000"; bo.style.opacity = ""; await wait(120); bo.style.transition = "opacity 2.8s"; bo.classList.remove("on");
 }
 (function sharkLoop(t) {
   requestAnimationFrame(sharkLoop); if (!SHARK.on || !SHARK.jaw) return;
