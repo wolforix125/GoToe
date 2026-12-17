@@ -118,6 +118,10 @@ body{height:100dvh}
 #waiver #sig{position:static;width:100%;height:90px;touch-action:none;cursor:crosshair;border-bottom:2px solid #221a0e}
 #story{position:absolute;left:50%;bottom:9%;transform:translateX(-50%);z-index:9;max-width:80%;text-align:center;color:var(--bone);font-size:10px;letter-spacing:.12em;text-shadow:0 0 8px #000,2px 2px 0 #000;pointer-events:none;transition:opacity .6s;opacity:0}
 @media (max-width:860px){#stage{height:100dvh}}
+#inv{position:absolute;left:12px;bottom:12px;z-index:9;display:flex;gap:8px;pointer-events:none;font-size:8px}
+#inv span{background:rgba(10,6,8,.8);border:3px solid #6b5236;box-shadow:0 0 0 2px #000;padding:6px 8px;color:var(--grn)}
+#stage.frz canvas{filter:grayscale(.7) contrast(1.25)}
+#rpc{position:absolute;inset:0;width:100%;height:100%;z-index:10;pointer-events:none;display:none}
 #hud{position:absolute;top:12px;left:12px;z-index:9;display:none;background:rgba(10,6,8,.8);border:3px solid #6b5236;box-shadow:0 0 0 2px #000;padding:8px 10px;font-size:8px;line-height:2;pointer-events:none}
 #hud b{font-weight:normal;color:var(--grn);font-size:10px} #hud .dim{color:var(--dim)}
 #finalBox{text-align:center;font-size:8px} #finalBox h3{text-align:center} #finalBox td,#finalBox th{text-align:center!important}
@@ -166,7 +170,7 @@ body.tut #netToast{display:none!important}
 </head>
 <body>
 <div id="stage"><h1>GOTOE</h1><div id="flash"></div>
-  <div id="hud"></div><div id="blackout"></div><div id="lids"><i></i><i></i></div>
+  <div id="hud"></div><div id="inv"></div><svg width="0" height="0" style="position:absolute"><filter id="rpl" x="-10%" y="-10%" width="120%" height="120%"><feTurbulence id="rplT" type="fractalNoise" baseFrequency="0.008 0.012" numOctaves="2" result="n"/><feDisplacementMap id="rplD" in="SourceGraphic" in2="n" scale="0" xChannelSelector="R" yChannelSelector="G"/></filter></svg><canvas id="rpc"></canvas><div id="blackout"></div><div id="lids"><i></i><i></i></div>
   <div id="intro"><canvas id="snow"></canvas><div id="introH">GOTOE</div><div id="introSub">THE TABLE IS WAITING</div><div id="introT"></div><button class="ctl" id="enter">ENTER THE ROOM</button></div>
   <div id="waiver"><div class="wvhead">THE WAIVER</div><div class="ink">I, the undersigned, agree to remain at the table until the bell is rung. The dealer keeps all stones. Sign below.</div><div class="sigrow"><span>X</span><input id="sigName" maxlength="14" autocomplete="off" spellcheck="false" placeholder="type your name"><i id="seal"></i></div><button class="ctl" id="signBtn">SIGN</button>
     <div class="wvmenu" id="wvMenu"><div class="wvwho">PLAYING AS: <span id="netTag"></span></div>
@@ -877,8 +881,8 @@ function aim(e) {
   bellHover = canBell() && ray.intersectObject(bellG, true).length > 0; if (bellHover) hover = -1;
   renderer.domElement.style.cursor = bellHover ? "pointer" : hover >= 0 && Game.legal(hover) && !isBotTurn() && (!Tut.on || hover === Tut.target) ? "crosshair" : "default";
 }
-renderer.domElement.addEventListener("pointermove", e => phase === "room" ? aim(e) : hallAim(e));
-renderer.domElement.addEventListener("pointerdown", e => { if (phase !== "room") { hallClick(e); return; } aim(e); if (Tut.on) { Tut.click(hover); return; } if (bellHover) { ringBell(); return; } if (hover >= 0 && !isBotTurn() && !handBusy && Game.legal(hover)) { const c = hover; handPlace(c, () => { const before = Game.state.cells.slice(), mover = Game.state.turn; if (Game.play(c)) { thud(false); afterPlace(before, mover); if (Game.full()) say(pick(LINES.full)); render(); } }); } });
+renderer.domElement.addEventListener("pointermove", e => phase === "room" ? (aim(e), ringAim(), finAim()) : phase === "secret" ? secAim(e) : hallAim(e));
+renderer.domElement.addEventListener("pointerdown", e => { if (phase !== "room") { phase === "secret" ? secClick(e) : hallClick(e); return; } aim(e); if (FIN.on) { if (FIN.door && finHit()) finOpen(); return; } if (!Tut.on && ringTake()) return; if (Tut.on) { Tut.click(hover); return; } if (bellHover) { ringBell(); return; } if (hover >= 0 && !isBotTurn() && !handBusy && Game.legal(hover)) { const c = hover; handPlace(c, () => { const before = Game.state.cells.slice(), mover = Game.state.turn; if (Game.play(c)) { thud(false); afterPlace(before, mover); if (Game.full()) say(pick(LINES.full)); render(); } }); } });
 
 // Dread: flicker, blackouts, heartbeat, the dealer leaning in as the board fills
 let blinkAt = 3000, blackoutUntil = 0, nextBeat = 2500, lightsOut = false, spotLevel = 1.3, introStart = null, endAnim = null;
@@ -1287,6 +1291,7 @@ function handFrame(t) {
   let leanT = DF.on ? REST_LEAN : REST_LEAN + Math.sin(t * .0006) * .015; heldStone.visible = false; heldStone.scale.set(SK, .45 * SK, SK);
   hands.forEach((h, i) => {
     const S = SH[i];
+    if (FIN.on && i === 0 && FIN.u > 0) { finHand(h, S, t, hs); return; }   // the ending: one hand reaches out to you
     if (DF.on && DF.e >= DT.raise0 && DF.cp) { dfHand(h, i, S, t, hs); return; }   // the defeat: his hands rise and reach for you
     if (!(H.on && H.h === h)) {   // resting: fingertips are planted on the desk, so the hand sits on its fingers instead of digging through the wood
       const cu = .22 + Math.pow(Math.max(0, Math.sin(t * .0007 + i * 3)), 8) * .06, W = restW(h), ry = rYaw(h), tips = [...h.fingers, h.thumb].map(f => f.userData.tip);
@@ -1361,7 +1366,7 @@ const b1 = bulb(0), b2 = bulb(-9);
 const seam = new THREE.PointLight(0xff2010, .8, 12, 1); seam.position.set(0, -1.8, -16.8); hall.add(seam);
 const orange = new THREE.PointLight(0xff8a30, 0, 14, 1); orange.position.set(0, -.3, -19.5); hall.add(orange);
 const glow = new THREE.Mesh(new THREE.PlaneGeometry(6, 5), new THREE.MeshBasicMaterial({ color: 0xff8a3c })); glow.position.set(0, 0, -19.6); hall.add(glow);
-const eyesH = []; [1.5, -11].forEach(z => { hb(.08, 1.7, 1.2, gold, -2.84, .3, z); hb(.06, 1.5, 1, blk, -2.82, .3, z);
+const eyesH = [], paintMat = std({ color: 0x050304, roughness: .2, metalness: .6, emissive: 0x66ccff, emissiveIntensity: 0 }); [1.5, -11].forEach(z => { const pg = new THREE.Group(); hall.add(pg); hb(.08, 1.7, 1.2, gold, -2.84, .3, z, pg); hb(.06, 1.5, 1, z === -11 ? paintMat : blk, -2.82, .3, z, pg); if (z === -11) item("painting", pg);
   [-.2, .2].forEach(dz => { const e = hb(.04, .07, .12, new THREE.MeshBasicMaterial({ color: 0xff2a1a, fog: false }), -2.79, .5, z + dz); e.visible = false; eyesH.push(e); }); });
 const ST = { light: false, key: true, signed: false, busy: true, lt0: 0, ready: false };
 const narr = (s, hold = 2400) => new Promise(res => { clearInterval(narrT); const el = $("story"); el.style.opacity = 1; el.textContent = ""; let n = 0;
@@ -1412,6 +1417,7 @@ function hallClick(e) { const id = hallPick(e); if (id) hallAct(id); }
 document.addEventListener("keydown", e => { if (phase === "hall" && ST.ready && !ST.busy && (e.key === " " || e.key === "Enter") && $("waiver").style.display !== "block" && !/INPUT|BUTTON/.test((document.activeElement || {}).tagName || "")) { e.preventDefault(); hallAct(nextId()); } });
 async function hallAct(id) {
   if (!id || ST.busy || !ST.ready) return;
+  if (id === "painting") { await doPainting(); return; }
   if (id === "sw") { if (ST.light) { narr("it will not turn off."); return; } await doSwitch(); }
   else if (id === "paper") { if (!ST.light) narr("paper. it is too dark to read."); else if (!ST.signed) await doWaiver(); else narr("your name is already there."); }
   else if (id === "door") { if (!ST.light) narr("a door. something glows underneath."); else if (!ST.signed) narr("not yet. someone is waiting for your name."); else openDoor(); }
@@ -1451,6 +1457,7 @@ function hallFrame(t) {
   const f1 = lit && !dip ? 1.5 : lit ? .15 : 0, f2 = lit ? (Math.random() < .25 ? .05 : .5) : 0;
   b1.l.intensity = f1; b1.m.material.color.setHex(f1 > .5 ? 0xfff0c8 : 0x2a2418); b2.l.intensity = f2; b2.m.material.color.setHex(f2 > .3 ? 0xcaa070 : 0x1a1510);
   eyesH.forEach(e => e.visible = lit && dip === 1 && Math.random() < .7);
+  paintMat.emissiveIntensity = Ring.on && lit && !ST.busy && !Key.on ? .25 + .2 * Math.sin(t * .004) : 0;   // the ring makes the last painting shimmer like glass
   const hint = !ST.ready || ST.busy ? null : !ST.light ? swMat : !ST.signed ? paperMat : doorM;
   [swMat, keyMat, paperMat, doorM].forEach(m => m.emissiveIntensity = m === hint ? .35 + .35 * Math.sin(t * .006) : 0);
   const bob = Math.abs(Math.sin(walkPh)) * .075 * HR.w, sway = Math.sin(walkPh) * .04 * HR.w, br = Math.sin(t * .0017) * .012;
@@ -1506,6 +1513,8 @@ function thump() {
 function frame3d(t) {
   requestAnimationFrame(frame3d);
   if (phase === "hall") { hallFrame(t); return; }
+  if (phase === "secret") { secFrame(t); return; }
+  if (FIN.freeze) { renderer.render(scene, camera); return; }   // the freeze frame: nothing moves
   const dtF = lastFrameT ? Math.min(.05, Math.max(.001, (t - lastFrameT) / 1000)) : .016; lastFrameT = t;
   if (DF.screen) { if (Post.ok) dfScreenFrame(t); return; }   // the defeat screen is only the signal shader: the room is not drawn
   if (t - lastDraw >= 50 && !DF.frozen) { lastDraw = t; drawBoard(t); tex.needsUpdate = true; }
@@ -1517,7 +1526,7 @@ function frame3d(t) {
     c.light.intensity = .6 * (c.k || 1) * f * lk * (endAnim === "win" ? 2.2 : 1); c.flame.scale.set(.9 + .1 * f, 1.9 * f, .9 + .1 * f); });
   cabinFrame(t, lightsOut || out || endAnim === "lose");
   if (DF.on) dfTick(t);   // he stays in his chair: the director only moves his hands, his gaze and the camera
-  else { const dz = (endAnim === "win" ? -17 : -9.4 + p * .4); dealer3.position.z += (dz - dealer3.position.z) * .02; dealer3.position.y += (-4.4 - dealer3.position.y) * .1; dealer3.position.x += -dealer3.position.x * .1; dealer3.rotation.y += -dealer3.rotation.y * .1;
+  else if (!FIN.on) { const dz = (endAnim === "win" ? -17 : -9.4 + p * .4); dealer3.position.z += (dz - dealer3.position.z) * .02; dealer3.position.y += (-4.4 - dealer3.position.y) * .1; dealer3.position.x += -dealer3.position.x * .1; dealer3.rotation.y += -dealer3.rotation.y * .1;
     dealer3.scale.setScalar(dealer3.scale.x + (DS - dealer3.scale.x) * .05); robe.visible = false; lap.visible = true; chairG.position.z += -chairG.position.z * .1; chairG.rotation.y += -chairG.rotation.y * .1; }
   if (DF.on) { const kk = 1 - Math.exp(-dtF * 3.5); head.rotation.x += (-REST_LEAN - .04 - head.rotation.x) * kk; head.position.y = 5.0; }   // level gaze, straight down the lens
   else { head.rotation.x += ((endAnim === "win" ? .6 : p * .2 + (H.on ? .2 : 0) - lean * .45) - head.rotation.x) * .03; head.position.y = 5.0 + Math.sin(t * .0012) * .05; }
@@ -1557,6 +1566,249 @@ function frame3d(t) {
 }
 requestAnimationFrame(frame3d);
 
+/* ---------- SECRETS: the ring on the table, the painting that is a mirror, the room with three cards ----------
+   Ring (click it on the table) -> wear it -> win/lose, wake in the hallway -> switch the light on -> click the LAST painting (nearest the door)
+   -> only if you are #1 on a leaderboard the glass ripples and lets you through -> three face-down cards: RESET / KEY / BLANK, shuffled each visit.
+   Saved in localStorage: goToeRing, goToeKey. window.GOTOE_HAS_KEY() tells later puzzles whether the key was found. */
+const LS = { get: k => { try { return localStorage.getItem(k); } catch (e) { return null; } }, set: (k, v) => { try { localStorage.setItem(k, v); } catch (e) {} }, del: k => { try { localStorage.removeItem(k); } catch (e) {} } };
+const Ring = { on: LS.get("goToeRing") === "1", t0: 0 }, Key = { on: LS.get("goToeKey") === "1" };
+window.GOTOE_HAS_KEY = () => Key.on;
+function refreshInv() { $("inv").innerHTML = (Ring.on ? "<span>RING</span>" : "") + (Key.on ? "<span>KEY</span>" : ""); }
+refreshInv();
+function loseRing() {   // losing to the dealer while wearing the ring takes it from you (it is back on the table next round)
+  Ring.on = false; LS.del("goToeRing"); refreshInv();
+}
+function resetProgress() {   // the RESET card: this device's leaderboard rows, the ring and the key. (The global leaderboard lives on the server and is not touched.)
+  [3, 4].forEach(m => { try { localStorage.removeItem(lbKey(m)); } catch (e) {} }); ["goToeRing", "goToeKey", "goToeLastName"].forEach(LS.del); Ring.on = false; Key.on = false; refreshInv();
+}
+const ringObj = new THREE.Group(); ringObj.position.set(-6.3, .14, 6.3);
+const ringBand = new THREE.Mesh(new THREE.TorusGeometry(.34, .085, 10, 28), std({ color: 0xd4a93c, roughness: .25, metalness: .9, emissive: 0x553300, emissiveIntensity: .5 })); ringBand.rotation.x = Math.PI / 2;
+const ringGem = new THREE.Mesh(new THREE.OctahedronGeometry(.13), std({ color: 0xe43b44, roughness: .15, metalness: .3, emissive: 0xff1020, emissiveIntensity: .8 })); ringGem.position.set(0, .1, -.34);
+const ringHit = new THREE.Mesh(new THREE.SphereGeometry(.9, 8, 6), new THREE.MeshBasicMaterial({ visible: false }));   // a generous invisible click target
+ringObj.add(ringBand, ringGem, ringHit); ringObj.visible = !Ring.on; scene.add(ringObj);
+(function ringLoop(t) {
+  requestAnimationFrame(ringLoop); if (!ringObj.visible) return;
+  if (Ring.t0) { const u = Math.min(1, (t - Ring.t0) / 650), d = new THREE.Vector3(); camera.getWorldDirection(d);
+    ringObj.position.lerpVectors(ringObj.userData.p0, camera.position.clone().addScaledVector(d, 1.6).add(new THREE.Vector3(0, -.5, 0)), ease(u)); ringObj.scale.setScalar(1 + ease(u));
+    if (u >= 1) { ringObj.visible = false; Ring.t0 = 0; } return; }
+  ringObj.rotation.y = t * .0008; ringGem.material.emissiveIntensity = .5 + .4 * Math.sin(t * .004);
+})(0);
+function ringTake() {   // called after aim(): did this click land on the ring?
+  if (Ring.on || !ringObj.visible || Game.state.over || introStart === null || performance.now() - introStart < WALK_AT + WALK_MS) return false;
+  if (!ray.intersectObject(ringObj, true).length) return false;
+  Ring.on = true; LS.set("goToeRing", "1"); ringObj.userData.p0 = ringObj.position.clone(); Ring.t0 = performance.now() || 1; click(true); thud(false); refreshInv(); say("The ring fits. It was always going to.");
+  return true;
+}
+let ringCur = false;
+function ringAim() { const h = ringObj.visible && !Ring.on && !Tut.on && ray.intersectObject(ringObj, true).length > 0; if (h) { renderer.domElement.style.cursor = "pointer"; ringCur = true; } else if (ringCur) { ringCur = false; renderer.domElement.style.cursor = "default"; } }
+
+/* the ripple: the picture bends like water, rings spread from (cx, cy) and the screen fills with light (rev = the same thing played backwards) */
+function ripple(ms, rev, cx, cy) {
+  return new Promise(res => {
+    const c = $("rpc"), x = c.getContext("2d"), cv = renderer.domElement, T = $("rplT"), D = $("rplD"); c.width = stage.clientWidth; c.height = stage.clientHeight; c.style.display = "block"; cv.style.filter = "url(#rpl)";
+    const R = Math.hypot(c.width, c.height), t0 = performance.now();
+    (function k() {
+      const u0 = clamp01((performance.now() - t0) / ms), u = rev ? 1 - u0 : u0; x.clearRect(0, 0, c.width, c.height);
+      for (let i = 0; i < 6; i++) { const r = (u * 1.3 - i * .09) * R; if (r <= 0) continue; x.strokeStyle = `rgba(170,220,255,${.55 * (1 - i / 6) * (1 - u * .6)})`; x.lineWidth = 3 + i; x.beginPath(); x.arc(cx, cy, r, 0, 7); x.stroke(); }
+      x.fillStyle = `rgba(200,230,255,${Math.pow(u, 2.2)})`; x.fillRect(0, 0, c.width, c.height);
+      D.setAttribute("scale", 140 * Math.sin(Math.PI * Math.min(1, u * 1.15))); T.setAttribute("baseFrequency", (.004 + .012 * u) + " " + (.008 + .012 * u));
+      if (u0 < 1) requestAnimationFrame(k); else { if (rev) { c.style.display = "none"; cv.style.filter = ""; } res(); }
+    })();
+  });
+}
+function whoosh() {
+  if (muted) return;
+  try { actx = actx || new (window.AudioContext || window.webkitAudioContext)(); const t = actx.currentTime, o = actx.createOscillator(), g = actx.createGain(); o.type = "sine"; o.frequency.setValueAtTime(110, t); o.frequency.exponentialRampToValueAtTime(900, t + 1.4);
+    g.gain.setValueAtTime(0, t); g.gain.linearRampToValueAtTime(.12, t + .9); g.gain.linearRampToValueAtTime(0, t + 1.6); o.connect(g); g.connect(actx.destination); o.start(t); o.stop(t + 1.7); } catch (e) {}
+}
+async function doPainting() {   // the last painting in the hallway (nearest the door)
+  if (ST.busy || !ST.ready) return;
+  if (!ST.light) { narr("a painting. too dark to make out the face."); return; }
+  if (!Ring.on) { narr("the eyes in the frame follow you. your hands are empty."); return; }
+  if (Key.on) { narr("the glass is only glass now. it already gave you what it had."); return; }
+  ST.busy = true; clearInterval(narrT); $("story").style.opacity = 0;
+  const gate = Online.isFirst();
+  await walk(-1.5, -11, Math.PI / 2, 0, .6);
+  narr("the ring grows warm.", 1400); await hwt(900);
+  if (!(await gate)) { narr("your reflection does not move. only the first may pass.", 2800); ST.busy = false; return; }
+  camera.updateMatrixWorld(true); const v = new THREE.Vector3(HX - 2.82, .3, -11).project(camera);
+  whoosh(); await ripple(1500, false, (v.x + 1) / 2 * stage.clientWidth, (1 - v.y) / 2 * stage.clientHeight);
+  await enterSecret();
+}
+
+/* the secret room: a small stone room, a table, three cards, a mirror behind them */
+const SX = 400, sec = new THREE.Group(); sec.position.x = SX; sec.visible = false; scene.add(sec);
+const secFog = new THREE.Fog(0x02050a, 7, 26), secStone = std({ color: 0x1b2430, roughness: .9, flatShading: true });
+const sb = (w, h, d, m, x, y, z) => { const o = new THREE.Mesh(new THREE.BoxGeometry(w, h, d), m); o.position.set(x, y, z); sec.add(o); return o; };
+sb(16, .4, 16, secStone, 0, -3.2, 0); sb(16, .4, 16, secStone, 0, 6, 0); sb(16, 10, .4, secStone, 0, 1.4, -6); sb(.4, 10, 16, secStone, -8, 1.4, 0); sb(.4, 10, 16, secStone, 8, 1.4, 0); sb(16, 10, .4, secStone, 0, 1.4, 8);
+sb(9, .4, 4.6, std({ color: 0x2a1a10, roughness: .7 }), 0, -1.1, .4);
+[[8.6, 4.2, -.897, 0xa8863a, .4, .7], [8.4, 4, -.895, 0x173a26, 1, 0]].forEach(([w, d, y, c, r, m]) => { const f = new THREE.Mesh(new THREE.PlaneGeometry(w, d), std({ color: c, roughness: r, metalness: m })); f.rotation.x = -Math.PI / 2; f.position.set(0, y, .4); sec.add(f); });   // green felt with a gold edge
+[-3.7, 3.7].forEach(x => { const c = new THREE.Mesh(new THREE.CylinderGeometry(.14, .16, .8, 10), std({ color: 0xe8dcc0, roughness: .8 })); c.position.set(x, -.5, -1.5); sec.add(c); const f = new THREE.Mesh(new THREE.ConeGeometry(.08, .3, 8), new THREE.MeshBasicMaterial({ color: 0xffc060 })); f.position.set(x, .05, -1.5); sec.add(f); }); [-4, 4].forEach(x => [-1.6, 2.2].forEach(z => sb(.4, 2, .4, secStone, x, -2.1, z)));
+sb(4.5, 6.5, .1, gold, 0, 1.6, -5.85);
+const secMirror = sb(4, 6, .15, std({ color: 0x9fd4ff, roughness: .05, metalness: 1, emissive: 0x4a90c0, emissiveIntensity: .6 }), 0, 1.6, -5.7);
+const secL = new THREE.PointLight(0x7fc4ff, 1.5, 26, 1.1); secL.position.set(0, 3.5, 1); sec.add(secL); const secC = new THREE.PointLight(0xffaa66, .9, 12, 1.2); secC.position.set(0, .4, 1.4); sec.add(secC);
+const CW = 512, CH = 768, CARD_W = 1.8, CARD_H = 2.7, CF = '"Press Start 2P","Courier New",monospace';
+function rrShape(w, h, r) { const s = new THREE.Shape(), x = -w / 2, y = -h / 2; s.moveTo(x + r, y); s.lineTo(x + w - r, y); s.quadraticCurveTo(x + w, y, x + w, y + r); s.lineTo(x + w, y + h - r); s.quadraticCurveTo(x + w, y + h, x + w - r, y + h); s.lineTo(x + r, y + h); s.quadraticCurveTo(x, y + h, x, y + h - r); s.lineTo(x, y + r); s.quadraticCurveTo(x, y, x + r, y); return s; }
+const cardFaceGeo = (() => { const g = new THREE.ShapeGeometry(rrShape(CARD_W, CARD_H, .13), 8), p = g.attributes.position, uv = g.attributes.uv; for (let i = 0; i < p.count; i++) uv.setXY(i, (p.getX(i) + CARD_W / 2) / CARD_W, (p.getY(i) + CARD_H / 2) / CARD_H); return g; })();
+const cardBodyGeo = (() => { const g = new THREE.ExtrudeGeometry(rrShape(CARD_W, CARD_H, .13), { depth: .03, bevelEnabled: true, bevelThickness: .008, bevelSize: .008, bevelSegments: 2, curveSegments: 8 }); g.translate(0, 0, -.015); return g; })();
+const cardEdgeM = std({ color: 0xb8913a, metalness: .8, roughness: .35 });
+const shTex = (() => { const c = document.createElement("canvas"); c.width = c.height = 64; const x = c.getContext("2d"), g = x.createRadialGradient(32, 32, 4, 32, 32, 32); g.addColorStop(0, "rgba(0,0,0,.75)"); g.addColorStop(1, "rgba(0,0,0,0)"); x.fillStyle = g; x.fillRect(0, 0, 64, 64); return new THREE.CanvasTexture(c); })();
+function cardTex(kind) {
+  const c = document.createElement("canvas"); c.width = CW; c.height = CH; const x = c.getContext("2d"), cx = CW / 2, cy = CH / 2; x.textAlign = "center";
+  const line = (a, b, d, e) => { x.beginPath(); x.moveTo(a, b); x.lineTo(d, e); x.stroke(); };
+  const frame = (c1, c2) => { x.strokeStyle = c1; x.lineWidth = 10; x.strokeRect(22, 22, CW - 44, CH - 44); x.lineWidth = 3; x.strokeStyle = c2; x.strokeRect(40, 40, CW - 80, CH - 80); [[40, 40], [CW - 40, 40], [40, CH - 40], [CW - 40, CH - 40]].forEach(([ax, ay]) => { x.fillStyle = c1; x.beginPath(); x.arc(ax, ay, 13, 0, 7); x.fill(); x.fillStyle = "#120808"; x.beginPath(); x.arc(ax, ay, 5, 0, 7); x.fill(); }); };
+  const bg = (c1, c2) => { const g = x.createRadialGradient(cx, cy, 40, cx, cy, CH * .62); g.addColorStop(0, c1); g.addColorStop(1, c2); x.fillStyle = g; x.fillRect(0, 0, CW, CH); };
+  if (kind === "back") {
+    bg("#4f121a", "#1f0508"); x.strokeStyle = "rgba(190,150,60,.22)"; x.lineWidth = 2; for (let i = -CH; i < CW + CH; i += 52) { line(i, 0, i + CH, CH); line(i + CH, 0, i, CH); }
+    x.fillStyle = "#1a0508"; x.strokeStyle = "#c9a24a"; x.lineWidth = 6; x.beginPath(); x.arc(cx, cy, 128, 0, 7); x.fill(); x.stroke(); x.lineWidth = 3; x.beginPath(); x.arc(cx, cy, 116, 0, 7); x.stroke();
+    for (let i = 0; i < 28; i++) { const a = i / 28 * Math.PI * 2; line(cx + Math.cos(a) * 84, cy + Math.sin(a) * 84, cx + Math.cos(a) * (i % 2 ? 106 : 112), cy + Math.sin(a) * (i % 2 ? 106 : 112)); }
+    x.fillStyle = "#e8d9b0"; x.beginPath(); x.moveTo(cx - 74, cy); x.quadraticCurveTo(cx, cy - 66, cx + 74, cy); x.quadraticCurveTo(cx, cy + 66, cx - 74, cy); x.fill();
+    x.fillStyle = "#b3202c"; x.beginPath(); x.arc(cx, cy, 27, 0, 7); x.fill(); x.fillStyle = "#050203"; x.beginPath(); x.arc(cx, cy, 12, 0, 7); x.fill(); x.fillStyle = "#fff"; x.beginPath(); x.arc(cx + 8, cy - 8, 5, 0, 7); x.fill();
+    frame("#c9a24a", "#8a6a2a");
+  } else if (kind === "reset") {
+    bg("#4a0c12", "#0d0305"); x.save(); x.shadowColor = "#ff2a3a"; x.shadowBlur = 40; x.strokeStyle = "#e43b44"; x.lineWidth = 26; x.lineCap = "round"; x.beginPath(); x.arc(cx, cy - 30, 112, -.2 * Math.PI, 1.55 * Math.PI); x.stroke();
+    x.fillStyle = "#e43b44"; x.beginPath(); x.moveTo(cx + 64, cy - 150); x.lineTo(cx + 150, cy - 96); x.lineTo(cx + 54, cy - 64); x.closePath(); x.fill(); x.restore();
+    x.fillStyle = "#f4b0b6"; x.font = "34px " + CF; x.fillText("RESET", cx, CH - 130); x.fillStyle = "#a8863a"; x.font = "14px " + CF; x.fillText("BEGIN AGAIN", cx, CH - 92); frame("#a8863a", "#6b4a1a");
+  } else if (kind === "key") {
+    bg("#4a3612", "#120c05"); x.strokeStyle = "rgba(255,210,90,.18)"; x.lineWidth = 3; for (let i = 0; i < 20; i++) { const a = i / 20 * Math.PI * 2; line(cx, cy - 40, cx + Math.cos(a) * 420, cy - 40 + Math.sin(a) * 420); }
+    const g = x.createLinearGradient(cx - 60, 0, cx + 60, 0); g.addColorStop(0, "#8a6a1e"); g.addColorStop(.5, "#ffe08a"); g.addColorStop(1, "#9a7422");
+    x.save(); x.shadowColor = "#ffc040"; x.shadowBlur = 36; x.strokeStyle = g; x.fillStyle = g; x.lineWidth = 24; x.beginPath(); x.arc(cx, 235, 62, 0, 7); x.stroke(); x.lineWidth = 8; x.beginPath(); x.arc(cx, 235, 32, 0, 7); x.stroke();
+    x.fillRect(cx - 13, 296, 26, 270); x.fillRect(cx + 13, 500, 56, 24); x.fillRect(cx + 13, 534, 40, 24); x.fillRect(cx - 13, 440, 20, 14); x.restore();
+    x.fillStyle = "#ffe08a"; x.font = "34px " + CF; x.fillText("KEY", cx, CH - 100); frame("#d4a93c", "#8a6a2a");
+  } else {
+    bg("#d6c8a0", "#a8946a"); for (let i = 0; i < 7; i++) { const sx = 60 + Math.random() * (CW - 120), sy = 60 + Math.random() * (CH - 120), g = x.createRadialGradient(sx, sy, 4, sx, sy, 40 + Math.random() * 70); g.addColorStop(0, "rgba(110,80,30,.16)"); g.addColorStop(1, "rgba(110,80,30,0)"); x.fillStyle = g; x.fillRect(0, 0, CW, CH); }
+    frame("#8a7a55", "#a89a72");
+  }
+  const im = x.getImageData(0, 0, CW, CH), d = im.data; for (let i = 0; i < d.length; i += 4) { const n = (Math.random() - .5) * 14; d[i] += n; d[i + 1] += n; d[i + 2] += n; } x.putImageData(im, 0, 0);
+  const v = x.createRadialGradient(cx, cy, CH * .25, cx, cy, CH * .66); v.addColorStop(0, "rgba(0,0,0,0)"); v.addColorStop(1, "rgba(0,0,0,.5)"); x.fillStyle = v; x.fillRect(0, 0, CW, CH);
+  const t = new THREE.CanvasTexture(c); t.encoding = THREE.sRGBEncoding; t.anisotropy = 8; return t;
+}
+const cardMat = t => new THREE.MeshStandardMaterial({ map: t, roughness: .55, metalness: .1, emissive: 0xffffff, emissiveMap: t, emissiveIntensity: .35 });
+const cardsG = []; let secPicked = false, secBusy = true, secHover = null;
+function mkCards() {   // fresh shuffle every visit: one of each, nobody knows which is which
+  cardsG.forEach(g => { sec.remove(g); sec.remove(g.userData.sh); }); cardsG.length = 0; const o = ["reset", "key", "blank"];
+  for (let i = 2; i > 0; i--) { const j = crypto.getRandomValues(new Uint8Array(1))[0] % (i + 1); [o[i], o[j]] = [o[j], o[i]]; }
+  o.forEach((kind, i) => {
+    const g = new THREE.Group(), X = (i - 1) * 2.9; g.position.set(X, -.86, .4);
+    const bk = new THREE.Mesh(cardFaceGeo, cardMat(cardTex("back"))); bk.rotation.x = -Math.PI / 2; bk.position.y = .025;
+    const fr = new THREE.Mesh(cardFaceGeo, cardMat(cardTex(kind))); fr.rotation.x = Math.PI / 2; fr.position.y = -.025;
+    const body = new THREE.Mesh(cardBodyGeo, cardEdgeM); body.rotation.x = -Math.PI / 2;
+    const sh = new THREE.Mesh(new THREE.PlaneGeometry(CARD_W * 1.3, CARD_H * 1.2), new THREE.MeshBasicMaterial({ map: shTex, transparent: true, depthWrite: false, opacity: .55 })); sh.rotation.x = -Math.PI / 2; sh.position.set(X, -.892, .4); sec.add(sh);
+    g.userData = { kind, base: -.86, f0: 0, h: 0, sh, mats: [bk.material, fr.material] }; g.add(body, bk, fr); g.traverse(c => { c.userData.card = g; }); sec.add(g); cardsG.push(g);
+  });
+}
+function secPick(e) {
+  const r = renderer.domElement.getBoundingClientRect(); ndc.set(((e.clientX - r.left) / r.width) * 2 - 1, -((e.clientY - r.top) / r.height) * 2 + 1); mouse.x = ndc.x; mouse.y = ndc.y; ray.setFromCamera(ndc, camera);
+  const h = ray.intersectObjects([...cardsG, secMirror], true)[0]; return !h ? null : h.object === secMirror ? "mirror" : h.object.userData.card;
+}
+function secAim(e) { const h = secPick(e); secHover = h && h !== "mirror" && !secPicked ? h : null; renderer.domElement.style.cursor = !secBusy && !secPicked && h ? "pointer" : "default"; }
+function secClick(e) { if (secBusy || secPicked) return; const h = secPick(e); if (h === "mirror") secExit(); else if (h) pickCard(h); }
+function secFrame(t) {
+  secL.intensity = 1.4 + .25 * Math.sin(t * .003) * Math.random(); secC.intensity = .8 + .3 * Math.sin(t * .011) * Math.random();
+  camera.position.set(SX + mouse.x * .6, 1.7 - mouse.y * .25, 4.8); camera.up.set(0, 1, 0); camera.lookAt(SX, -.9, .4);
+  cardsG.forEach(g => { const d = g.userData, hov = g === secHover; d.h += ((hov ? .18 : 0) - d.h) * .2; let y = d.base + d.h; if (d.f0) { const u = clamp01((t - d.f0) / 1000); g.rotation.x = Math.PI * ease(u); y += Math.sin(Math.PI * u) * 1.4; }
+    g.position.y = y; const lift = y - d.base; d.sh.material.opacity = .55 / (1 + lift * 1.6); d.sh.scale.setScalar(1 + lift * .25); d.mats.forEach(m => m.emissiveIntensity = hov ? .6 : .35); });
+  renderer.render(scene, camera);
+}
+async function enterSecret() {
+  phase = "secret"; hall.visible = false; sec.visible = true; scene.fog = secFog; mkCards(); secPicked = false; secBusy = true; secHover = null; renderer.domElement.style.cursor = "default";
+  await ripple(1400, true, stage.clientWidth / 2, stage.clientHeight / 2);
+  narr("three cards, face down. choose one.", 2600); secBusy = false;
+}
+function keyRise(g) {   // the card shrinks away and a gold key grows out of it, spins and rises
+  return new Promise(res => {
+    const k = new THREE.Group(), m = std({ color: 0xe0b84a, metalness: .9, roughness: .25, emissive: 0xffc040, emissiveIntensity: .6 });
+    const add = (geo, x, z) => { const o = new THREE.Mesh(geo, m); o.position.set(x, 0, z); k.add(o); };
+    add(new THREE.BoxGeometry(1.5, .12, .22), 0, 0); add(new THREE.BoxGeometry(.2, .12, .5), .55, .3); add(new THREE.BoxGeometry(.2, .12, .34), .25, .22);
+    const bow = new THREE.Mesh(new THREE.TorusGeometry(.32, .09, 8, 16), m); bow.rotation.x = Math.PI / 2; bow.position.x = -.95; k.add(bow); sec.add(k);
+    const p0 = g.position.clone(), t0 = performance.now(); g.userData.sh.visible = false;
+    (function s() { const u = clamp01((performance.now() - t0) / 1800), e = ease(u); g.scale.setScalar(Math.max(.001, 1 - clamp01(u * 2.2)));
+      k.scale.setScalar(.2 + .9 * e); k.position.set(p0.x, p0.y + .3 + 1.6 * e, p0.z + e); k.rotation.y = u * 9; k.rotation.z = Math.sin(u * 3) * .2;
+      if (u < 1) requestAnimationFrame(s); else { sec.remove(k); res(); } })();
+  });
+}
+async function pickCard(g) {
+  secBusy = true; secPicked = true; secHover = null; $("story").style.opacity = 0; click(true); g.userData.f0 = performance.now(); await wait(1100); thud(true);
+  const k = g.userData.kind;
+  if (k === "blank") narr("nothing. it was never going to be anything.", 2400);
+  else if (k === "reset") { secL.color.setHex(0xff3030); resetProgress(); narr("everything you earned is gone.", 2400); }
+  else { await keyRise(g); Key.on = true; LS.set("goToeKey", "1"); refreshInv(); narr("the card becomes a key. keep it.", 2600); }
+  await wait(3300); secExit();
+}
+async function secExit() { secBusy = true; $("blackout").classList.add("on"); await wait(1500); location.reload(); }   // back to the hallway, like every other ending
+
+/* ---------- THE TRUE ENDING: win while holding the key ----------
+   He reaches out one hand -> FREEZE FRAME -> his assets are "deleted" one by one (missing-texture flicker) -> silence -> a chiptune tune -> the back door glows and can be clicked.
+   Test from the console (while in the room): finale() */
+const FIN = { on: false, u: 0, freeze: false, door: false, dt0: 0, tune: null };
+const mixN = (a, b, k) => a + (b - a) * k;
+function finHand(h, S, t, hs) {
+  const e = ease(FIN.u), W = restW(h).clone().lerp(new THREE.Vector3(2.4, 3.3, -2.3), e); W.y += Math.sin(Math.PI * e) * .6;
+  pose(h, W, Math.atan2(W.x - S.x, W.z - S.z), .06 + .25 * e, .22 - .12 * e, .5 * (1 - e), .1 + .3 * e, hs, S, t);
+}
+const finChecker = (() => { const c = document.createElement("canvas"); c.width = c.height = 2; const x = c.getContext("2d"); x.fillStyle = "#ff00ff"; x.fillRect(0, 0, 2, 2); x.fillStyle = "#000"; x.fillRect(0, 0, 1, 1); x.fillRect(1, 1, 1, 1);
+  const t = new THREE.CanvasTexture(c); t.magFilter = t.minFilter = THREE.NearestFilter; t.generateMipmaps = false; t.wrapS = t.wrapT = THREE.RepeatWrapping; t.repeat.set(4, 4); return t; })();
+function glitchBlip() {
+  if (muted) return;
+  try { actx = actx || new (window.AudioContext || window.webkitAudioContext)(); const t = actx.currentTime, o = actx.createOscillator(), g = actx.createGain(); o.type = "square"; o.frequency.value = 200 + Math.random() * 1800;
+    g.gain.setValueAtTime(.05, t); g.gain.exponentialRampToValueAtTime(.001, t + .05); o.connect(g); g.connect(actx.destination); o.start(t); o.stop(t + .06); } catch (e) {}
+}
+function finDelete() {   // the dealer and his hands are deleted piece by piece: each mesh flashes the missing-texture checker, then is gone
+  return new Promise(res => {
+    const ms = [], parts = h => [h.G, h.upper, h.fore, h.elbow, h.shadow]; [dealer3, ...hands.flatMap(parts)].forEach(o => o.traverse(c => { if (c.isMesh) ms.push(c); }));
+    for (let i = ms.length - 1; i > 0; i--) { const j = Math.floor(Math.random() * (i + 1)); [ms[i], ms[j]] = [ms[j], ms[i]]; }
+    const miss = new THREE.MeshBasicMaterial({ map: finChecker }), T = 2600, t0 = performance.now(); let n = 0;
+    (function k() {
+      const u = clamp01((performance.now() - t0) / T), want = Math.floor(Math.pow(u, 1.6) * ms.length);
+      while (n < want) { const m = ms[n++]; m.material = miss; if (n % 3 === 0) glitchBlip(); setTimeout(() => { m.visible = false; }, 90 + Math.random() * 120); }
+      if (u < 1) requestAnimationFrame(k); else setTimeout(() => { ms.forEach(m => { m.visible = false; }); dealer3.visible = false; hands.forEach(h => parts(h).forEach(o => { o.visible = false; })); res(); }, 260);
+    })();
+  });
+}
+function finaleTune() {   // an original little chiptune: square-wave arpeggios, a triangle bass and a gentle lead, in A minor / C major
+  if (muted) return;
+  try {
+    actx = actx || new (window.AudioContext || window.webkitAudioContext)(); const A = actx, out = A.createGain(), lp = A.createBiquadFilter(); lp.type = "lowpass"; lp.frequency.value = 2600; out.gain.setValueAtTime(0, A.currentTime); out.gain.linearRampToValueAtTime(.55, A.currentTime + 3); out.connect(lp); lp.connect(A.destination);
+    const hz = m => 440 * Math.pow(2, (m - 69) / 12), ch = [[45, [57, 60, 64]], [41, [53, 57, 60]], [36, [48, 52, 55]], [43, [55, 59, 62]]];
+    const mel = [[76, 0, 72, 74, 76, 0, 79, 76], [77, 0, 74, 76, 77, 0, 81, 77], [76, 0, 72, 74, 76, 79, 84, 0], [74, 0, 71, 72, 74, 0, 79, 74]], arp = [0, 1, 2, 1, 0, 1, 2, 1], SD = .25;
+    const note = (m, at, d, ty, v) => { const o = A.createOscillator(), g = A.createGain(); o.type = ty; o.frequency.value = hz(m); g.gain.setValueAtTime(v, at); g.gain.exponentialRampToValueAtTime(.0008, at + d); o.connect(g); g.connect(out); o.start(at); o.stop(at + d + .05); };
+    let step = 0, nt = A.currentTime + .2;
+    const timer = setInterval(() => { while (nt < A.currentTime + .4) { const b = Math.floor(step / 8) % 4, s8 = step % 8, c = ch[b];
+      if (s8 === 0 || s8 === 4) note(c[0], nt, .5, "triangle", .22); note(c[1][arp[s8]], nt, .2, "square", .03);
+      const m = mel[b][s8]; if (m) { note(m, nt, .42, "square", .055); note(m + 12, nt, .3, "triangle", .025); } nt += SD; step++; } }, 50);
+    FIN.tune = { out, timer };
+  } catch (e) {}
+}
+const finDoor = new THREE.Group(); finDoor.position.set(-7.5, FY + 8.5, CZ0 + .5); finDoor.visible = false; scene.add(finDoor);
+const finGlow = new THREE.Mesh(new THREE.PlaneGeometry(9.6, 17.6), new THREE.MeshBasicMaterial({ map: (() => { const c = document.createElement("canvas"); c.width = 64; c.height = 256; const x = c.getContext("2d"), g = x.createLinearGradient(0, 0, 0, 256); g.addColorStop(0, "rgba(255,255,255,.55)"); g.addColorStop(1, "rgba(255,255,255,1)"); x.fillStyle = g; x.fillRect(0, 0, 64, 256); return new THREE.CanvasTexture(c); })(), color: 0xffe6a8, transparent: true, opacity: 0, blending: THREE.AdditiveBlending, depthWrite: false }));
+const finFrameM = new THREE.MeshBasicMaterial({ color: 0xffe6a8, transparent: true, opacity: 0 }), finLight = new THREE.PointLight(0xffe2a0, 0, 60, 1.2); finLight.position.set(0, 0, 4);
+finDoor.add(finGlow, finLight); [[9.9, .25, 0, 8.9], [9.9, .25, 0, -8.9], [.25, 18, 4.95, 0], [.25, 18, -4.95, 0]].forEach(([w, h, x, y]) => { const m = new THREE.Mesh(new THREE.PlaneGeometry(w, h), finFrameM); m.position.set(x, y, .02); finDoor.add(m); });
+(function finLoop(t) {
+  requestAnimationFrame(finLoop); if (!finDoor.visible) return;
+  const k = clamp01((t - FIN.dt0) / 3000), pu = .5 + .5 * Math.sin(t * .003); finGlow.material.opacity = k * (.22 + .2 * pu); finFrameM.opacity = k * (.6 + .4 * pu); finLight.intensity = k * (2 + .8 * pu);
+})(0);
+const finHit = () => ray.intersectObject(finGlow).length > 0;
+let finCur = false;
+function finAim() { const h = FIN.door && finHit(); if (h) { renderer.domElement.style.cursor = "pointer"; finCur = true; } else if (finCur) { finCur = false; renderer.domElement.style.cursor = "default"; } }
+async function finale() {
+  if (FIN.on) return; FIN.on = true; endSeq = true; FIN.u = .0001; lightsOut = false; endAnim = null; H.on = false; $("hud").style.display = "none";
+  try { if (mg) mg.gain.setTargetAtTime(0, actx.currentTime, .4); if (drone) drone.gain.setTargetAtTime(0, actx.currentTime, .4); } catch (e) {}
+  await wait(700);
+  await new Promise(r => { const t0 = performance.now(); (function k() { FIN.u = Math.max(.0001, clamp01((performance.now() - t0) / 2200)); FIN.u < 1 ? requestAnimationFrame(k) : r(); })(); });
+  await wait(600);
+  FIN.freeze = true; stage.classList.add("frz"); try { staticCrash(160, .2); } catch (e) {} await wait(2400); FIN.freeze = false; stage.classList.remove("frz");   // freeze frame
+  await finDelete(); lightsOut = true; await wait(1500);
+  finaleTune(); await wait(2500);
+  FIN.dt0 = performance.now(); finDoor.visible = true; FIN.door = true;   // the door starts to glow: click it
+}
+async function finOpen() {
+  FIN.door = false; finCur = false; renderer.domElement.style.cursor = "default"; click(true);
+  try { if (FIN.tune) FIN.tune.out.gain.setTargetAtTime(0, actx.currentTime, 1.2); } catch (e) {}
+  const bo = $("blackout"); bo.style.transition = "opacity 2.2s"; bo.style.background = "#fff"; bo.classList.add("on"); await wait(2600);
+  bo.innerHTML = '<div style="position:absolute;inset:0;display:flex;align-items:center;justify-content:center;color:#2a2214;font-size:12px;letter-spacing:.2em;text-align:center;padding:20px">THE DOOR WAS NEVER LOCKED.</div>';
+  await wait(6000); location.reload();   // placeholder: put whatever should come after the door here
+}
+
 /* ---------- Leaderboard: saved in this browser (localStorage), one row per signed name ---------- */
 const LB_KEY = "goToeBoardV4-";
 let playerName = "", lastRes = null;
@@ -1570,7 +1822,7 @@ function lbRecord(s) {   // called once when a game against the dealer ends
   if (!r) { r = { name: nm, w: 0, l: 0, d: 0, top: 0, margin: -99 }; rows.push(r); }
   if (mine > theirs) r.w++; else if (mine < theirs) r.l++; else r.d++;
   r.top = Math.max(r.top, mine); r.margin = Math.max(r.margin, mine - theirs);
-  lbSave(rows); lastRes = { name: nm, mine, theirs, kind: mine > theirs ? "YOU WIN" : mine < theirs ? "THE DEALER WINS" : "STALEMATE" };
+  lbSave(rows); LS.set("goToeLastName", nm); lastRes = { name: nm, mine, theirs, kind: mine > theirs ? "YOU WIN" : mine < theirs ? "THE DEALER WINS" : "STALEMATE" };
 }
 function lbHTML(showRes, title, m = Game.mode) {
   const rows = lbLoad(m).sort((a, b) => b.w - a.w || b.margin - a.margin || a.l - b.l).slice(0, 10), me = (playerName || "").toLowerCase();
@@ -1854,7 +2106,14 @@ const Online = (() => {
     S.sb.auth.onAuthStateChange((event, session) => setTimeout(() => onAuth(event, session), 0));   // never await supabase calls inside this callback
     renderAll(); loadBoard();
   }
-  return { init, gameOver, renderOver, state: S };
+  async function isFirst() {   // the secret room only opens for whoever is #1 on a leaderboard (global when online, this device when offline)
+    if (S.mode === "loading") await new Promise(r => setTimeout(r, 1500));
+    if (S.mode === "off" || !S.sb) { const nm = String(playerName || LS.get("goToeLastName") || "").toLowerCase(); return !!nm && [3, 4].some(m => { const r = lbLoad(m).sort((a, b) => b.w - a.w || b.margin - a.margin || a.l - b.l)[0]; return !!r && r.name.toLowerCase() === nm; }); }
+    if (!S.user) return false;
+    try { for (const m of [3, 4]) { const { data, error } = await S.sb.rpc("get_leaderboard_gotoe", { p_size: m, p_limit: 1 }); if (error) throw error; if ((data || []).some(r => r.is_me && Number(r.rank) === 1)) return true; } } catch (e) {}
+    return false;
+  }
+  return { init, gameOver, renderOver, isFirst, state: S };
 })();
 
 
@@ -1870,7 +2129,8 @@ function onEnd(s) {
   if (!s.over) { if (endSeq) resetStage(); return; }
   if (endSeq) return; endSeq = true; lightsOut = true; lbRecord(s); Online.gameOver(s);
   const w0 = s.over.winner, kind = !w0 ? "draw" : !botSide ? "win" : w0 === botSide ? "lose" : "win";
-  if (kind === "lose") { loseSequence(s); return; }
+  if (kind === "lose") { if (Ring.on) loseRing(); loseSequence(s); return; }
+  if (kind === "win" && botSide && Key.on) { finale(); return; }   // winning while you hold the key: the true ending
   stage.classList.add("shake"); setTimeout(() => stage.classList.remove("shake"), 650);
   endTimer = setTimeout(() => showOver(s, kind), 1100);
 }
