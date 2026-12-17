@@ -2704,44 +2704,54 @@ async function islandEnter(bo) {
 const BITE = { on: false, k: 0, open: .2, lean: .3, q0: new THREE.Quaternion().setFromEuler(new THREE.Euler(-.3, 0, 0)), q1: new THREE.Quaternion() }, _bv = new THREE.Vector3(), _b0 = new THREE.Vector3(), _bd = new THREE.Vector3(), _bp = new THREE.Vector3();
 function biteApply() {
   if (!SHARK.rig) return;
-  const k=clamp01(BITE.k), smooth=k*k*(3-2*k);
-  // Three readable beats: lift/anticipation, forward rise, then short controlled lunge.
-  const rise=sstep(.12,.58,k), lunge=sstep(.58,1,k);
-  SHARK.rig.position.set(0, rise*.42 + lunge*.12, lunge*1.75);
-  SHARK.torso.rotation.x = -.06 - rise*.18 - lunge*.12;
-  SHARK.headPivot.rotation.x = -.04 - rise*.12 - lunge*.2;
-  SHARK.headPivot.rotation.y = Math.sin(k*Math.PI)*.035;
+  const k=clamp01(BITE.k);
+  // He coils back, rises over the table, then launches straight at the player.
+  const coil=sstep(0,.27,k), rise=sstep(.22,.58,k);
+  const strike=sstep(.60,.88,k), recoil=sstep(.94,1,k);
+  const forward= -coil*.38 + strike*5.4;
+  SHARK.rig.position.set(0, rise*.72 + strike*.18, forward);
+  SHARK.torso.rotation.x = -.04 - rise*.24 - strike*.22 + recoil*.12;
+  SHARK.headPivot.rotation.x = -.03 - rise*.18 - strike*.38 + recoil*.2;
+  SHARK.headPivot.rotation.y = Math.sin(k*Math.PI)*.055;
   SHARK.arms.forEach(({shoulder,fore,side})=>{
-    shoulder.rotation.x = -.12 - rise*.42 - lunge*.24;
-    shoulder.rotation.z = side*(.12 + rise*.2 + lunge*.16);
-    fore.rotation.x = -.1 - rise*.35 - lunge*.3;
+    shoulder.rotation.x = -.08 - rise*.5 - strike*.36 + recoil*.12;
+    shoulder.rotation.z = side*(.1 + rise*.24 + strike*.2);
+    fore.rotation.x = -.08 - rise*.42 - strike*.45 + recoil*.15;
   });
-  BITE.open = k < .82 ? .08 + .72*sstep(.08,.72,k) : .8*(1-sstep(.82,1,k));
+  // Mouth opens wide during the strike and snaps shut at impact.
+  BITE.open = k < .91 ? .08 + .94*sstep(.18,.72,k) : .98*(1-sstep(.91,1,k));
   SHARK.jaw.rotation.x=BITE.open;
   dealer3.updateMatrixWorld(true);
 }
 function biteCam(np,lt) {
-  const k=clamp01(BITE.k), e=k*k*(3-2*k);
+  const k=clamp01(BITE.k), strike=sstep(.60,.9,k);
   const head=SHARK.headPivot;
   if (!head) return;
   head.getWorldPosition(_bv);
-  // Keep the head in the upper third; dolly only a little and never parent camera to it.
-  const target=new THREE.Vector3(_bv.x,_bv.y-.65,_bv.z);
-  lt.lerp(target,.025+.075*e);
-  np.z += .45*e;
-  np.y += .12*e;
-  np.x += Math.sin(k*Math.PI*2)*.035*e;
+  const target=new THREE.Vector3(_bv.x,_bv.y-.8,_bv.z-.35);
+  lt.lerp(target,.045+.16*strike);
+  np.z += .9*strike;
+  np.y += .2*strike;
+  // A sharp handheld jolt as his jaws reach the lens.
+  const impact=sstep(.82,.94,k);
+  if (impact>0 && k<.985) {
+    const shake=(1-impact*.35)*impact;
+    np.x += Math.sin(k*185)*.16*shake;
+    np.y += Math.cos(k*213)*.12*shake;
+    np.z += Math.sin(k*247)*.1*shake;
+  }
 }
 async function sharkBite(s) {
   endAnim="lose"; lightsOut=false; handBusy=true; $("hud").style.display="none"; outAudioStart();
   say("Time is up. Hold still.");
   await wait(900);
-  BITE.on=true; BITE.k=0; BITE.open=.08;
-  const t0=performance.now(),D=2450;
+  BITE.on=true; BITE.k=0; BITE.open=.08; BITE.hit=false;
+  const t0=performance.now(),D=1900;
   await new Promise(res=>{
     (function tick(){
       const u=clamp01((performance.now()-t0)/D);
       BITE.k=u;
+      if (u>.82 && !BITE.hit) { BITE.hit=true; thud(true); stage.classList.add("shake"); }
       if(u<1) requestAnimationFrame(tick); else res();
     })();
   });
@@ -2756,12 +2766,38 @@ async function sharkBite(s) {
   document.addEventListener("keydown",e=>{if(e.code==="Space"||e.code==="Enter")go();});
   bo.style.pointerEvents="auto";bo.onclick=go;setTimeout(go,12000);
 }
-async function sharkWin() {
-  say("...the tide is going out."); await wait(1700); stage.classList.add("shake"); setTimeout(() => stage.classList.remove("shake"), 650); thud(true);
-  const bo = $("blackout"); bo.style.transition = "opacity 2.6s"; bo.style.background = "#000"; bo.classList.add("on"); await wait(3000);
-  bo.innerHTML = '<div style="position:absolute;inset:0;display:flex;align-items:center;justify-content:center;color:#cfd8e6;font-size:12px;letter-spacing:.2em;text-align:center;padding:20px;line-height:2.4">THE SHARK GOES UNDER.<br>THE WATER KEEPS RISING.<br><br>TO BE CONTINUED</div>';
-  await wait(8000); location.reload();
+/* ---------- SECOND TABLE: cinematic continuation and browser test hooks ---------- */
+let SECOND = { overlay:null, giant:null, phase:"idle" };
+function secondOverlay(){
+ if(SECOND.overlay) return SECOND.overlay;
+ const el=document.createElement('div'); el.id='secondEnding';
+ el.style.cssText='position:absolute;inset:0;z-index:30;display:none;overflow:hidden;background:#020208;color:#eee;font:12px/1.9 monospace;letter-spacing:.18em;text-align:center';
+ el.innerHTML='<div class="stars"></div><div class="sun"><svg viewBox="0 0 300 300" width="min(62vw,430px)"><circle cx="150" cy="150" r="105" fill="#d9b88c"/><g stroke="#080810" stroke-width="6" fill="none"><path d="M150 45L140 98 164 130 145 160 160 190 150 255M140 98L110 120 126 146 88 174M164 130L207 104 190 146 226 170M145 160L112 192 128 224"/></g></svg></div><div class="caption"></div>';
+ const css=document.createElement('style'); css.textContent='#secondEnding .stars{position:absolute;inset:0;background-image:radial-gradient(white 1px,transparent 1.5px),radial-gradient(#9ca8d8 1px,transparent 1.5px);background-size:43px 43px,71px 71px;opacity:.7}#secondEnding .sun{position:absolute;left:50%;top:43%;transform:translate(-50%,-50%);transition:transform 2s,opacity 2s;filter:drop-shadow(0 0 35px #dca76a)}#secondEnding.cracking .sun{transform:translate(-50%,-50%) scale(1.16) rotate(7deg)}#secondEnding .caption{position:absolute;left:8%;right:8%;bottom:12%;white-space:pre-line;text-shadow:0 0 12px #fff}#secondEnding.escape{animation:secondGlitch .13s steps(2) infinite;background:repeating-linear-gradient(0deg,#05050a 0 3px,#171723 4px 5px)}@keyframes secondGlitch{25%{transform:translate(4px,-2px)}50%{transform:translate(-3px,2px)}}';
+ document.head.appendChild(css); stage.appendChild(el); SECOND.overlay=el; return el;
 }
+function secondShow(message,cls=''){const e=secondOverlay();e.style.display='block';e.className=cls;e.querySelector('.caption').textContent=message;return e;}
+function secondSunCrack(){SECOND.phase='sun-crack';const e=secondShow('THE SKY IS NOT REAL.');e.classList.add('cracking');}
+function secondSharkVanish(){SECOND.phase='shark-vanish';if(SHARK.rig)SHARK.rig.visible=false;if(SHARK.isl)SHARK.isl.visible=false;dealer3.visible=false;const e=secondShow('LOOK UP.');e.querySelector('.sun').style.opacity='0';}
+function secondEscape(){SECOND.phase='simulation-escape';const e=secondShow('SIGNAL LOST\nWORLD BOUNDARY BREACHED\nRENDERING OUTSIDE ENVIRONMENT…','escape');e.querySelector('.sun').style.display='none';}
+function secondGiant(){
+ SECOND.phase='giant-reveal';const e=secondShow('YOU WERE NEVER PLAYING THE FINAL GAME.\n\nTHE SECOND PLAYER HAS ARRIVED.');e.querySelector('.sun').style.display='none';
+ if(!SECOND.giant){const g=new THREE.Group(),dark=new THREE.MeshStandardMaterial({color:0x090a10,roughness:1}),ivory=new THREE.MeshStandardMaterial({color:0xe9e8df,roughness:.45});
+ const robe=new THREE.Mesh(new THREE.ConeGeometry(5.8,19,8),dark);robe.position.y=8.5;g.add(robe);
+ const head=new THREE.Mesh(new THREE.SphereGeometry(3.2,24,16),dark);head.position.y=20;g.add(head);
+ const mask=new THREE.Mesh(new THREE.SphereGeometry(2.55,24,16),ivory);mask.scale.set(1,.83,.42);mask.position.set(0,20.1,2.55);g.add(mask);
+ const eyeMat=new THREE.MeshBasicMaterial({color:0x05050a});[-.92,.92].forEach(x=>{const eye=new THREE.Mesh(new THREE.SphereGeometry(.34,12,8),eyeMat);eye.position.set(x,20.35,2.92);g.add(eye);});
+ const table=new THREE.Mesh(new THREE.BoxGeometry(20,.65,14),new THREE.MeshStandardMaterial({color:0x30251d}));table.position.set(0,3,-2);g.add(table);
+ const lineMat=new THREE.LineBasicMaterial({color:0xc2a77e});for(let i=0;i<9;i++){let x=-8+i*2,z=-7+i*1.25;g.add(new THREE.Line(new THREE.BufferGeometry().setFromPoints([new THREE.Vector3(x,3.34,-7),new THREE.Vector3(x,3.34,3)]),lineMat));g.add(new THREE.Line(new THREE.BufferGeometry().setFromPoints([new THREE.Vector3(-8,3.34,z),new THREE.Vector3(8,3.34,z)]),lineMat));}
+ for(let i=0;i<7;i++){const m=new THREE.Mesh(new THREE.SphereGeometry(.78,18,12),new THREE.MeshStandardMaterial({color:i%2?0xe8e4d8:0x08090c,roughness:.28}));m.scale.y=.42;m.position.set(-6+(i%4)*3,3.9,-5+Math.floor(i/4)*3);g.add(m);}
+ g.position.set(0,-7,-24);scene.add(g);SECOND.giant=g;}
+ SECOND.giant.visible=true;FIN.freeze=true;camera.position.set(0,15,19);camera.lookAt(0,5,-24);renderer.render(scene,camera);
+}
+function secondStartGame(){const e=secondOverlay();e.style.display='none';SECOND.phase='giant-game';FIN.freeze=false;SHARK.on=false;if(SHARK.rig)SHARK.rig.visible=false;if(SHARK.isl)SHARK.isl.visible=false;if(SECOND.giant)SECOND.giant.visible=true;dealer3.visible=false;scene.background=new THREE.Color(0x03030a);scene.fog=new THREE.Fog(0x03030a,35,110);document.querySelector('.panel.dealer b').textContent='THE MASKED GIANT';say('A larger board. A larger opponent. Your move.');stones.forEach(m=>{if(m)m.scale.setScalar(2.5);});}
+async function sharkWin(){if(SECOND.phase!=='idle')return;say('...the tide is going out.');await wait(1300);stage.classList.add('shake');thud(true);await wait(550);secondSunCrack();await wait(1800);secondSharkVanish();await wait(1600);secondEscape();try{staticCrash(500,.3);}catch(e){}await wait(2200);secondGiant();}
+// Inspect-element console commands. Each command previews one beat; run the next command to continue.
+window.GOTOE_TEST=Object.assign(window.GOTOE_TEST||{}, {sunCrack:secondSunCrack,sharkVanish:secondSharkVanish,simulationEscape:secondEscape,giantReveal:secondGiant,giantGame:secondStartGame,fullSecondEnding:sharkWin});
+
 
 $("getUp").onclick = async () => {   // a full restart: fade out, then reload the page so you start again in the hallway and wake up on the floor
   const b = $("getUp"); if (b.disabled) return; b.disabled = true; clearTimeout(showOver.t); const bo = $("blackout"), lose = DF.screen;
