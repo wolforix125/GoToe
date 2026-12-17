@@ -1653,7 +1653,7 @@ async function doPainting() {   // the last painting in the hallway (nearest the
   if (!Ring.on) { narr("the eyes in the frame follow you. your hands are empty."); return; }
   if (Key.on) { narr("the glass is only glass now. it already gave you what it had."); return; }
   ST.busy = true; clearInterval(narrT); $("story").style.opacity = 0;
-  const gate = Online.isFirst();
+  const gate = window.__GOTOE_SEQUENCE_TEST ? Promise.resolve(true) : Online.isFirst();
   await walk(-1.5, -11, Math.PI / 2, 0, .6);
   narr("the ring grows warm.", 1400); await hwt(900);
   if (!(await gate)) { narr("your reflection does not move. only the first may pass.", 2800); ST.busy = false; return; }
@@ -1710,7 +1710,7 @@ function cardTex(kind) {
   const t = new THREE.CanvasTexture(c); t.encoding = THREE.sRGBEncoding; t.anisotropy = 8; return t;
 }
 const cardMat = t => new THREE.MeshStandardMaterial({ map: t, roughness: .55, metalness: .1, emissive: 0xffffff, emissiveMap: t, emissiveIntensity: .35 });
-const cardsG = []; let secPicked = false, secBusy = true, secHover = null;
+const cardsG = []; let secPicked = false, secBusy = true, secHover = null, secSequenceMirror = false;
 function mkCards() {   // fresh shuffle every visit: one of each, nobody knows which is which
   cardsG.forEach(g => { sec.remove(g); sec.remove(g.userData.sh); }); cardsG.length = 0; const o = ["reset", "key", "blank"];
   for (let i = 2; i > 0; i--) { const j = crypto.getRandomValues(new Uint8Array(1))[0] % (i + 1); [o[i], o[j]] = [o[j], o[i]]; }
@@ -1731,7 +1731,7 @@ function secAim(e) { const h = secPick(e); secHover = h && h !== "mirror" && !se
 function secClick(e) { if (secBusy || secPicked) return; const h = secPick(e); if (h === "mirror") secExit(); else if (h) pickCard(h); }
 function secFrame(t) {
   secL.intensity = 1.4 + .25 * Math.sin(t * .003) * Math.random(); secC.intensity = .8 + .3 * Math.sin(t * .011) * Math.random();
-  camera.position.set(SX + mouse.x * .6, 1.7 - mouse.y * .25, 4.8); camera.up.set(0, 1, 0); camera.lookAt(SX, -.9, .4);
+  camera.position.set(SX + (secSequenceMirror ? 0 : mouse.x * .6), secSequenceMirror ? 1.7 : 1.7 - mouse.y * .25, 4.8); camera.up.set(0, 1, 0); camera.lookAt(SX, secSequenceMirror ? 1.6 : -.9, secSequenceMirror ? -5.7 : .4);
   cardsG.forEach(g => { const d = g.userData, hov = g === secHover; d.h += ((hov ? .18 : 0) - d.h) * .2; let y = d.base + d.h; if (d.f0) { const u = clamp01((t - d.f0) / 1000); g.rotation.x = Math.PI * ease(u); y += Math.sin(Math.PI * u) * 1.4; }
     g.position.y = y; const lift = y - d.base; d.sh.material.opacity = .55 / (1 + lift * 1.6); d.sh.scale.setScalar(1 + lift * .25); d.mats.forEach(m => m.emissiveIntensity = hov ? .6 : .35); });
   renderer.render(scene, camera);
@@ -1765,7 +1765,7 @@ async function secExit() { secBusy = true; $("blackout").classList.add("on"); aw
 
 /* ---------- THE TRUE ENDING: win while holding the key ----------
    He reaches out one hand -> FREEZE FRAME -> his assets are "deleted" one by one (missing-texture flicker) -> silence -> a chiptune tune -> the back door glows and can be clicked.
-   Test from the console (while in the room): finale() */
+ */
 const FIN = { on: false, u: 0, freeze: false, door: false, dt0: 0, tune: null };
 const mixN = (a, b, k) => a + (b - a) * k;
 function finHand(h, S, t, hs) {
@@ -2204,7 +2204,7 @@ function loseSequence(s) {   // he reaches through the screen (see dfTick). Runs
 /* ---------- THE ESCAPE: out of the door -> run from the cabin through an endless snow-covered rainforest in the mountains -> over the cliff -> the SHARK'S ISLAND ----------
    phase "out" has its own scene (outScene): a procedural mountain range, ~7000 snowy trees (instanced), a blizzard, the cabin seen from outside.
    The run follows pathX(z); at z = ZC the ground ends in a cliff and the camera falls. The landing cuts to black and islandEnter() rebuilds the table scene as a tiny
-   island in a sea, with THE SHARK (in a suit) sitting where the dealer sat. Test from the console: outsideRun($("blackout")) while in the room. */
+   island in a sea, with THE SHARK (in a suit) sitting where the dealer sat. */
 const OUT = { built: false, scene: null, T: 0, last: 0, mode: "", resolve: null, z: 0, v: 0, ph: 0, step: -1, fT: 0, pos: new THREE.Vector3(), vel: new THREE.Vector3(), pitch: 0, yawOff: 0, roll: 0, hit: false };
 const SHARK = { on: false, built: false, jaw: null, fin: null, wake: null, water: null, foam: null, wbase: null, eyeBalls: [] };
 const IS = { u: 1, t0: 0, dur: 10000 };
@@ -2853,8 +2853,55 @@ function secondGiant(){
 }
 function secondStartGame(){const e=secondOverlay();e.style.display='none';SECOND.phase='giant-game';FIN.freeze=false;SHARK.on=false;if(SHARK.rig)SHARK.rig.visible=false;if(SHARK.isl)SHARK.isl.visible=false;if(SECOND.giant)SECOND.giant.visible=true;dealer3.visible=false;scene.background=new THREE.Color(0x03030a);scene.fog=new THREE.Fog(0x03030a,35,110);document.querySelector('.panel.dealer b').textContent='THE SUN ANGEL';say('The heavens are watching. Your move.');stones.forEach(m=>{if(m)m.scale.setScalar(2.5);});}
 async function sharkWin(){if(SECOND.phase!=='idle')return;try{say('...the tide is going out.');await wait(1300);stage.classList.add('shake');thud(true);await wait(550);secondSunCrack();await wait(1800);secondSharkVanish();await wait(1600);secondEscape();try{staticCrash(500,.3);}catch(e){}await wait(2200);secondGiant();await wait(3200);secondStartGame();}catch(e){console.error('Sun Angel progression failed:',e);}}
-// Inspect-element console commands. Each command previews one beat; run the next command to continue.
-window.GOTOE_TEST=Object.assign(window.GOTOE_TEST||{}, {sunCrack:secondSunCrack,sharkVanish:secondSharkVanish,simulationEscape:secondEscape,giantReveal:secondGiant,giantGame:secondStartGame,fullSecondEnding:sharkWin,fullWorkflow:()=>{const winner=botSide?3-botSide:1;const score={winner,a1:winner===1?100:0,a2:winner===2?100:0,c1:0,c2:0,o1:0,o2:0,p1:0,p2:0,dead1:0,dead2:0};Game.state.over=score;endSeq=false;SHARK.on=true;onEnd(Game.state);return 'Full workflow started: shark win, sun cracks, shark vanishes, simulation breach, Sun Angel reveal, then Sun Angel board game. No leaderboard submission.';},instantWin:()=>{const winner=botSide?3-botSide:1;const score={winner,a1:winner===1?100:0,a2:winner===2?100:0,c1:0,c2:0,o1:0,o2:0,p1:0,p2:0,dead1:0,dead2:0};Game.state.over=score;endSeq=false;SHARK.on=true;onEnd(Game.state);return 'Instant win triggered. The shark ending transition will run next; no leaderboard submission.';}});
+// The only developer preview: plays the hallway-to-mirror story in sequence, without winning a board game.
+window.__GOTOE_SEQUENCE_TEST = false;
+window.GOTOE_TEST = Object.freeze({
+  async fullSequence() {
+    if (window.__GOTOE_SEQUENCE_RUNNING) return "The scene sequence is already running.";
+    window.__GOTOE_SEQUENCE_RUNNING = true;
+    try {
+      const step = sessionStorage.getItem("gotoe_scene_sequence_step");
+      window.__GOTOE_SEQUENCE_TEST = true;
+      const waitFor = async predicate => { while (!predicate()) await wait(120); };
+      if (step === "mirror") {
+        await waitFor(() => ST.ready && phase === "hall");
+        if (!ST.light) await doSwitch();
+        if (!ST.signed) await doWaiver();
+        Ring.on = true; ringObj.visible = false; refreshInv();
+        await doPainting();
+        await waitFor(() => phase === "secret" && !secBusy);
+        secSequenceMirror = true;
+        await wait(1800);
+        sessionStorage.removeItem("gotoe_scene_sequence_step");
+        window.__GOTOE_SEQUENCE_TEST = false;
+        window.__GOTOE_SEQUENCE_RUNNING = false;
+        say("The mirror is waiting.");
+        return "Sequence complete: corridor, switch, signature, doorway, return to hallway, painting ripple and secret-room mirror. No game win or leaderboard submission.";
+      }
+      await waitFor(() => ST.ready && phase === "hall");
+      if (!ST.light) await doSwitch();
+      if (!ST.signed) await doWaiver();
+      await waitFor(() => phase === "room");
+      // Preview the ring pickup, then reload into the return-to-hall chapter. No board result is created.
+      Ring.on = true; ringObj.visible = false; refreshInv();
+      LS.set("goToeRingWon", "1");
+      sessionStorage.setItem("gotoe_scene_sequence_step", "mirror");
+      await wait(900);
+      location.reload();
+      return "Continuing the scene sequence after the hallway return…";
+    } catch (e) {
+      sessionStorage.removeItem("gotoe_scene_sequence_step");
+      window.__GOTOE_SEQUENCE_RUNNING = false;
+      window.__GOTOE_SEQUENCE_TEST = false;
+      console.error("GoToe scene sequence stopped:", e);
+      return "Scene sequence stopped. Check the browser console for the error.";
+    }
+  }
+});
+if (sessionStorage.getItem("gotoe_scene_sequence_step") === "mirror") {
+  window.__GOTOE_SEQUENCE_TEST = true;
+  setTimeout(() => { if (!window.__GOTOE_SEQUENCE_RUNNING) window.GOTOE_TEST.fullSequence(); }, 3200);
+}
 
 
 $("getUp").onclick = async () => {   // a full restart: fade out, then reload the page so you start again in the hallway and wake up on the floor
@@ -3053,6 +3100,11 @@ async function typeIn(s) { const el = $("introT"); el.textContent = ""; for (let
 async function signWaiver() {   // type your name on the line, press Enter or SIGN; the seal burns in
   const wv = $("waiver"), inp = $("sigName"), btn = $("signBtn"); wv.style.display = "block"; inp.disabled = false; btn.style.display = ""; $("seal").style.display = "none"; $("wvMenu").style.display = "";
   const acct = Online.state.profile && Online.state.profile.username;
+  if (window.__GOTOE_SEQUENCE_TEST) {
+    const testName = String(playerName || acct || "SCENE TEST").slice(0, 14);
+    inp.value = testName; inp.disabled = true; btn.style.display = "none"; $("wvMenu").style.display = "none"; $("seal").style.display = "block";
+    playerName = testName; thud(true); await wait(1100); wv.style.display = "none"; return;
+  }
   if (playerName || acct) inp.value = playerName || String(acct).slice(0, 14); setTimeout(() => inp.focus(), 50);
   const name = await new Promise(res => {
     const go = () => { const v = inp.value.replace(/\s+/g, " ").trim().slice(0, 14); if (!v) { inp.classList.add("bad"); inp.focus(); return; } res(v); };
