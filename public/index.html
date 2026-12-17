@@ -2210,7 +2210,7 @@ function loseSequence(s) {   // he reaches through the screen (see dfTick). Runs
    island in a sea, with THE SHARK (in a suit) sitting where the dealer sat. */
 const OUT = { built: false, scene: null, T: 0, last: 0, mode: "", resolve: null, z: 0, v: 0, ph: 0, step: -1, fT: 0, pos: new THREE.Vector3(), vel: new THREE.Vector3(), pitch: 0, yawOff: 0, roll: 0, hit: false };
 const SHARK = { on: false, built: false, jaw: null, fin: null, wake: null, water: null, foam: null, wbase: null, eyeBalls: [] };
-const IS = { u: 1, t0: 0, dur: 10000 };
+const IS = { u: 1, t0: 0, dur: 3600 };
 let SAYUNTIL = 0;
 const ZC = 260, EYEO = 7.4;
 const sstep = (a, b, x) => { const t = clamp01((x - a) / (b - a)); return t * t * (3 - 2 * t); };
@@ -2219,7 +2219,7 @@ const _hh = (x, y) => { const n = Math.sin(x * 127.1 + y * 311.7) * 43758.5453; 
 const vnoise = (x, y) => { const xi = Math.floor(x), yi = Math.floor(y), xf = x - xi, yf = y - yi, u = xf * xf * (3 - 2 * xf), v = yf * yf * (3 - 2 * yf);
   return _hh(xi, yi) * (1 - u) * (1 - v) + _hh(xi + 1, yi) * u * (1 - v) + _hh(xi, yi + 1) * (1 - u) * v + _hh(xi + 1, yi + 1) * u * v; };
 const fbm = (x, y, o) => { let a = .5, f = 1, s = 0; for (let i = 0; i < o; i++) { s += a * vnoise(x * f + i * 17.3, y * f - i * 9.1); f *= 2.03; a *= .5; } return s; };
-const pathX = z => 8 * Math.sin(z * .006) + 3 * Math.sin(z * .012 + 1.3);
+const pathX = z => 1.8 * Math.sin(z * .003);
 function terrainH(x, z) {
   const zc = Math.min(Math.max(z, 0), ZC);
   let h = -.14 * zc;                                                      // the whole valley runs downhill
@@ -2322,7 +2322,7 @@ function scatter(geo, pts, tint) {
   im.frustumCulled = false; im.instanceMatrix.needsUpdate = true; if (im.instanceColor) im.instanceColor.needsUpdate = true; return im;
 }
 function forestPoints() {
-  const rnd = mulb(20241217), out = { con: [], rain: [], conHi: [], rainHi: [], bush: [], rock: [], log: [] }, SP = LOWPOW ? 12 : 9.5;
+  const rnd = mulb(20241217), out = { con: [], rain: [], conHi: [], rainHi: [], bush: [], rock: [], log: [] }, SP = LOWPOW ? 17 : 15;
   const zones = [[-70, ZC + 12, 180, 1], [ZC + 12, ZC + 270, 180, 1], [-70, ZC + 12, 340, 1.9], [ZC + 12, ZC + 270, 340, 1.9]];   // the run, the lowland under the cliff, and (bigger, sparser) the slopes beyond
   zones.forEach(([z0, z1, hw, big], zi) => { const sp = SP * (big > 1 ? 2 : 1), hin = big > 1 ? 180 : 0; for (let z = z0; z < z1; z += sp) for (let x = -hw; x < hw; x += sp) {
     if (Math.abs(x) < hin) continue;
@@ -2334,11 +2334,11 @@ function forestPoints() {
     const r = rnd(), o = { x: px, y: y - .6, z: pz, r: rnd() * 6.28, tx: (rnd() - .5) * .07, tz: (rnd() - .5) * .07, w: .85 + rnd() * .35, c: .86 + rnd() * .14 };
     const run = pz > -2 && pz < ZC + 4;
     const hi = big === 1 && dd < (LOWPOW ? 24 : 46);
-    if (r < .46) { o.s = (.8 + rnd() * .7) * big; if (run && dd < .65 + 1.0 * o.s * o.w) continue; (hi ? out.conHi : out.con).push(o); } else if (r < .86) { o.s = (.8 + rnd() * .6) * big; if (run && dd < .65 + 1.0 * o.s * o.w) continue; (hi ? out.rainHi : out.rain).push(o); }
-    else if (dd > 5 && big === 1) { o.s = .7 + rnd() * .8; o.tx = o.tz = 0; out.bush.push(o); }
-    if (big === 1 && dd > 6 && rnd() < .07) out.rock.push({ x: px + (rnd() - .5) * 4, y: terrainH(px, pz) - .3, z: pz, r: rnd() * 6.28, tx: 0, tz: 0, w: 1, c: .9 + rnd() * .1, s: .6 + rnd() * 1.3 });
-    if (big === 1 && dd > 6 && rnd() < .035) out.log.push({ x: px, y: terrainH(px, pz) - .2, z: pz, r: rnd() * 6.28, tx: 0, tz: 0, w: 1, c: .9 + rnd() * .1, s: .8 + rnd() * .8 });
-    if (big === 1 && rnd() < .55 && dd > 6) { out.bush.push({ x: px + (rnd() - .5) * 5, y: terrainH(px + 2, pz) - .4, z: pz + (rnd() - .5) * 5, r: rnd() * 6.28, tx: 0, tz: 0, w: 1, c: .9 + rnd() * .1, s: .6 + rnd() * .7 }); }
+    if (r < .46) { o.s = (.8 + rnd() * .7) * big; if (run && dd < 17 + 1.0 * o.s * o.w) continue; (hi ? out.conHi : out.con).push(o); } else if (r < .86) { o.s = (.8 + rnd() * .6) * big; if (run && dd < 17 + 1.0 * o.s * o.w) continue; (hi ? out.rainHi : out.rain).push(o); }
+    else if (dd > 19 && big === 1) { o.s = .7 + rnd() * .8; o.tx = o.tz = 0; out.bush.push(o); }
+    if (big === 1 && dd > 19 && rnd() < .07) out.rock.push({ x: px + (rnd() - .5) * 4, y: terrainH(px, pz) - .3, z: pz, r: rnd() * 6.28, tx: 0, tz: 0, w: 1, c: .9 + rnd() * .1, s: .6 + rnd() * 1.3 });
+    if (big === 1 && dd > 19 && rnd() < .035) out.log.push({ x: px, y: terrainH(px, pz) - .2, z: pz, r: rnd() * 6.28, tx: 0, tz: 0, w: 1, c: .9 + rnd() * .1, s: .8 + rnd() * .8 });
+    if (big === 1 && rnd() < .55 && dd > 19) { out.bush.push({ x: px + (rnd() - .5) * 5, y: terrainH(px + 2, pz) - .4, z: pz + (rnd() - .5) * 5, r: rnd() * 6.28, tx: 0, tz: 0, w: 1, c: .9 + rnd() * .1, s: .6 + rnd() * .7 }); }
   } });
   return out;
 }
@@ -2372,6 +2372,18 @@ function buildOut() {
     const sg = new THREE.BufferGeometry(); sg.setAttribute("position",new THREE.Float32BufferAttribute(starP,3));
     sc.add(new THREE.Points(sg,new THREE.PointsMaterial({color:0xd9e4ff,size:1.35,transparent:true,opacity:.9,sizeAttenuation:false,fog:false}))); }
   sc.add(buildTerrain());
+  // A continuous, packed-snow trail gives the forest a readable route rather than a random gap.
+  {
+    const verts = [], inds = [], segs = 180, half = 6.2;
+    for (let i = 0; i <= segs; i++) {
+      const z = -18 + (ZC + 42) * i / segs, cx = pathX(z), yL = terrainH(cx - half, z) + .16, yR = terrainH(cx + half, z) + .16;
+      verts.push(cx - half, yL, z, cx + half, yR, z);
+      if (i < segs) { const a = i * 2; inds.push(a, a + 1, a + 2, a + 1, a + 3, a + 2); }
+    }
+    const tg = new THREE.BufferGeometry(); tg.setAttribute("position", new THREE.Float32BufferAttribute(verts, 3)); tg.setIndex(inds); tg.computeVertexNormals();
+    const trail = new THREE.Mesh(tg, new THREE.MeshLambertMaterial({ color: 0xb9c5d4, transparent: true, opacity: .78, side: THREE.DoubleSide, depthWrite: true }));
+    trail.receiveShadow = true; sc.add(trail);
+  }
   const pts = forestPoints();
   // Use the exact same detailed snowy pine seen through the cabin window for every forest tree.
   // Remove near-duplicate placements so no tree is stacked on top of another; each retained trunk starts at the terrain.
@@ -2382,7 +2394,7 @@ function buildOut() {
     // Keep a wide, gently curving corridor clear around the walking path.
     // The camera follows pathX(z), so trees outside this buffer remain scenery
     // rather than becoming obstacles the player appears to walk through.
-    if (o.z > -18 && o.z < ZC + 24 && Math.abs(o.x - pathX(o.z)) < 14) continue;
+    if (o.z > -18 && o.z < ZC + 24 && Math.abs(o.x - pathX(o.z)) < 18) continue;
     const cx = Math.floor(o.x / cellSize), cz = Math.floor(o.z / cellSize);
     let overlaps = false;
     for (let dx = -1; dx <= 1 && !overlaps; dx++) for (let dz = -1; dz <= 1 && !overlaps; dz++) {
@@ -2433,11 +2445,10 @@ function outFrame(t) {
     const v = OUT.v = (3.15 + .35 * sstep(0, 12, T)) * 1.75; OUT.z += v * dt;
     const z = OUT.z, x = pathX(z) + Math.sin(T * .22) * .28, ph = OUT.ph += v * dt * Math.PI / 3.8, k = Math.floor(ph / Math.PI);
     if (k > OUT.step) { OUT.step = k; crunch(); if (k % 2 === 0) breathe(.05 + .06 * sstep(0, 10, T)); }
-    const y = terrainH(x, z) + EYEO + Math.abs(Math.sin(ph)) * .045, dx = pathX(z + 8) - pathX(z);
-    OUT.yaw = Math.atan2(-dx, -8); OUT.px = x; OUT.py = y; OUT.pz = z;
-    // Smoothly follow the gentle path; no sudden look-back or head-turn beats.
-    OUT.yawS = OUT.yawS === undefined ? OUT.yaw : OUT.yawS + (OUT.yaw - OUT.yawS) * (1 - Math.exp(-dt * 3.5)); const intro = 1 - sstep(0, 2.5, T);
-    camera.position.set(x, y, z); camera.rotation.set(-.035 - intro * .08 + Math.sin(ph * 2) * .0015, OUT.yawS, Math.sin(ph) * .003, "YXZ");
+    const y = terrainH(x, z) + EYEO + Math.sin(ph * 2) * .075;
+    OUT.px = x; OUT.py = y; OUT.pz = z;
+    // The player keeps facing forward for the entire walk. Only a small vertical head bob remains.
+    camera.position.set(x, y, z); camera.rotation.set(-.035, Math.PI, 0, "YXZ");
     camera.fov = 58 + 3 * sstep(8, 24, T); camera.updateProjectionMatrix(); outWind(.025 + .055 * sstep(0, 18, T), 180 + 100 * sstep(0, 18, T));
     if (z >= ZC - 12) { OUT.mode = "land"; OUT.fT = 0; OUT.scene.fog.density = .006; const r = OUT.resolve; OUT.resolve = null; if (r) r(); }
   } else if (OUT.mode === "fall") {
@@ -2678,16 +2689,17 @@ function buildIsland() {
   [-1, 1].forEach(s => { const w = new THREE.Mesh(new THREE.PlaneGeometry(1.1, 24), wk); w.rotation.x = -Math.PI / 2; w.rotation.z = s * .2; w.position.set(s * 2.2, .1, -12); fg.add(w); }); isl.add(fg);
   SHARK.sky = new THREE.Color(0xf2d2aa); SHARK.fog = new THREE.Fog(0xe6c9a6, 160, 900);
 }
-function islandCam(np, lt) {   // the reveal: high above the sea, behind the shark, spiralling down into your seat
-  const e = ease(IS.u), x0 = np.x, y0 = np.y, z0 = np.z, a0 = Math.atan2(x0, z0), r0 = Math.hypot(x0, z0);
-  const a = a0 + (1 - e) * 2.5, r = r0 + (1 - e) * (1 - e) * 150, y = y0 + (1 - e) * (1 - e) * 72;
-  np.set(Math.sin(a) * r, y, Math.cos(a) * r); lt.lerp(new THREE.Vector3(0, -6, 0), 1 - e);
+function islandCam(np, lt) {
+  // Leave the beach scenery behind and settle directly into the same seated board view as the Cabin.
+  const e = ease(IS.u);
+  np.lerp(new THREE.Vector3(0, 14.2, 24), 1 - e);
+  lt.lerp(new THREE.Vector3(0, .225, 0), 1 - e);
 }
 async function islandEnter(bo) {
   buildIsland(); restoreDealer(); sharkify(); if (SHARK.rig) SHARK.rig.visible = true;
   cabin.visible = false; [snow, moonM, moonL, fireL, ...ROOM_ONLY].forEach(o => { if (o) o.visible = false; });
   SHARK.isl.visible = true; scene.background = SHARK.sky; scene.fog = SHARK.fog; spot.color.set(0xfff0d8);
-  camera.far = 2400; camera.fov = 62; camera.updateProjectionMatrix();
+  camera.far = 2400; camera.fov = 62; camera.up.set(0, 1, 0); camera.position.set(0, 14.2, 24); camera.lookAt(0, .225, 0); camera.updateProjectionMatrix();
   if (FIN.tune) { try { clearInterval(FIN.tune.timer); FIN.tune.out.gain.setTargetAtTime(0, actx.currentTime, .3); } catch (e) {} FIN.tune = null; }
   FIN.on = false; FIN.door = false; FIN.freeze = false; finDoor.visible = false; stage.classList.remove("frz"); endSeq = false; lightsOut = false; endAnim = null;
   resetStage(); dealer3.position.set(0, -4.4, -12.4); dealer3.scale.setScalar(1.58); dealer3.rotation.set(0,0,0); Object.assign(LINES, SHARK_LINES); SHARK.on = true; document.querySelector(".panel.dealer b").textContent = "THE SHARK"; $("say").textContent = "";
