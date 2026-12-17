@@ -1563,6 +1563,12 @@ function frame3d(t) {
     const wk = introStart === null ? 0 : Math.max(0, Math.min(1, (t - introStart - WALK_AT) / WALK_MS));
     if (wk < 1) walkCam(np, wk);
     if (SHARK.on && IS.u < 1) islandCam(np, lt);
+    // Once the Shark's entrance finishes, seat the player's camera at the board,
+    // not behind/above the Shark. Keep the Shark model and its animation untouched.
+    if (SHARK.on && IS.u >= 1 && !BITE.on) {
+      np.set(0, 7.8, 10.2);
+      lt.set(0, .225, 1.2);
+    }
     if (BITE.on) biteCam(np, lt);   // the entrance: you WALK in from the front door to the table (steady pace, head bob, footsteps)
     if (DF.on && DF.cp) dfCamera(np, lt);
     const vbOn = wk >= 1 && !over && !DF.on && !DF.screen && IS.u >= 1; if (vbOn !== viewBtnOn) { viewBtnOn = vbOn; $("viewBtn").style.display = vbOn ? "block" : "none"; if (!vbOn) { topView = false; $("viewBtn").textContent = "TOP VIEW [T]"; } }
@@ -2376,6 +2382,10 @@ function buildOut() {
   const allTrees = [];
   const cellSize = 3.2, occupied = new Map();
   for (const o of candidates) {
+    // Keep a wide, gently curving corridor clear around the walking path.
+    // The camera follows pathX(z), so trees outside this buffer remain scenery
+    // rather than becoming obstacles the player appears to walk through.
+    if (o.z > -18 && o.z < ZC + 24 && Math.abs(o.x - pathX(o.z)) < 14) continue;
     const cx = Math.floor(o.x / cellSize), cz = Math.floor(o.z / cellSize);
     let overlaps = false;
     for (let dx = -1; dx <= 1 && !overlaps; dx++) for (let dz = -1; dz <= 1 && !overlaps; dz++) {
@@ -2512,7 +2522,7 @@ function sharkify() {
   hands.forEach(h => [h.G, h.upper, h.fore, h.elbow, h.shadow].forEach(o => { if (o) o.visible = false; }));
   eyeLight.visible = false;
   dealer3.scale.setScalar(1.58);
-  dealer3.position.set(0, -4.4, -8.7);
+  dealer3.position.set(0, -4.4, -12.4);
   dealer3.rotation.set(0, 0, 0);
   const rig = SHARK.rig = new THREE.Group(); rig.scale.setScalar(2.5); dealer3.add(rig);
   const torsoRig = SHARK.torso = new THREE.Group(); rig.add(torsoRig);
@@ -2681,7 +2691,7 @@ async function islandEnter(bo) {
   camera.far = 2400; camera.fov = 62; camera.updateProjectionMatrix();
   if (FIN.tune) { try { clearInterval(FIN.tune.timer); FIN.tune.out.gain.setTargetAtTime(0, actx.currentTime, .3); } catch (e) {} FIN.tune = null; }
   FIN.on = false; FIN.door = false; FIN.freeze = false; finDoor.visible = false; stage.classList.remove("frz"); endSeq = false; lightsOut = false; endAnim = null;
-  resetStage(); dealer3.position.set(0, -4.4, -8.7); dealer3.scale.setScalar(1.58); dealer3.rotation.set(0,0,0); Object.assign(LINES, SHARK_LINES); SHARK.on = true; document.querySelector(".panel.dealer b").textContent = "THE SHARK"; $("say").textContent = "";
+  resetStage(); dealer3.position.set(0, -4.4, -12.4); dealer3.scale.setScalar(1.58); dealer3.rotation.set(0,0,0); Object.assign(LINES, SHARK_LINES); SHARK.on = true; document.querySelector(".panel.dealer b").textContent = "THE SHARK"; $("say").textContent = "";
   $("inv").style.display = ""; applySize(3); handBusy = true; IS.t0 = performance.now(); IS.u = 0; phase = "room"; oceanStart(); $("netToast") && 0;
   bo.innerHTML = ""; bo.style.background = "#000"; bo.style.opacity = ""; await wait(120); bo.style.transition = "opacity 2.8s"; bo.classList.remove("on");
 }
@@ -2708,7 +2718,7 @@ function biteApply() {
   // He coils back, rises over the table, then launches straight at the player.
   const coil=sstep(0,.27,k), rise=sstep(.22,.58,k);
   const strike=sstep(.60,.88,k), recoil=sstep(.94,1,k);
-  const forward= -coil*.38 + strike*5.4;
+  const forward= -coil*.38 + strike*2.35;
   SHARK.rig.position.set(0, rise*.72 + strike*.18, forward);
   SHARK.torso.rotation.x = -.04 - rise*.24 - strike*.22 + recoil*.12;
   SHARK.headPivot.rotation.x = -.03 - rise*.18 - strike*.38 + recoil*.2;
