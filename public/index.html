@@ -2228,7 +2228,7 @@ function terrainH(x, z) {
   h += (m * 190 + rid * rid * 250) * ridge;                               // mountains pile up on both sides of the valley
   h += (fbm(x * .03, z * .03, 3) - .5) * (3 + 11 * ridge);
   const flat = 1 - sstep(70, 150, Math.hypot(x, (z + 50) * .8)); h *= 1 - flat;   // the clearing round the cabin
-  h -= 380 * sstep(ZC, ZC + 10, z);                                        // THE CLIFF
+  // The walk is a contained forest scene; no unseen cliff, pitfall, or distant lowland.
   return h;
 }
 const _rgb = h => [(h >> 16 & 255) / 255, (h >> 8 & 255) / 255, (h & 255) / 255];
@@ -2307,9 +2307,9 @@ function bushGeo() {
   return bake(parts);
 }
 function buildTerrain() {
-  const W = 1500, D = 1900, SX = LOWPOW ? 105 : 145, SZ = LOWPOW ? 135 : 185, g = new THREE.PlaneGeometry(W, D, SX, SZ); g.rotateX(-Math.PI / 2);
+  const W = 520, D = 360, SX = LOWPOW ? 70 : 100, SZ = LOWPOW ? 85 : 120, g = new THREE.PlaneGeometry(W, D, SX, SZ); g.rotateX(-Math.PI / 2);
   const p = g.attributes.position, n = p.count, col = new Float32Array(n * 3);
-  for (let i = 0; i < n; i++) { const x = p.getX(i), z = p.getZ(i) + 500; p.setXYZ(i, x, terrainH(x, z), z); }
+  for (let i = 0; i < n; i++) { const x = p.getX(i), z = p.getZ(i) + 100; p.setXYZ(i, x, terrainH(x, z), z); }
   g.computeVertexNormals(); const nr = g.attributes.normal;
   for (let i = 0; i < n; i++) { const ny = nr.getY(i), x = p.getX(i), z = p.getZ(i), nz = fbm(x * .05, z * .05, 3);
     const c = _mix(_mix(SNOW, SNOWB, nz * 1.1), _mix(_rgb(0x39424f), _rgb(0x5d6877), nz), sstep(.84, .5, ny)); col[i * 3] = c[0]; col[i * 3 + 1] = c[1]; col[i * 3 + 2] = c[2]; }
@@ -2384,32 +2384,32 @@ function buildOut() {
     const trail = new THREE.Mesh(tg, new THREE.MeshLambertMaterial({ color: 0xb9c5d4, transparent: true, opacity: .78, side: THREE.DoubleSide, depthWrite: true }));
     trail.receiveShadow = true; sc.add(trail);
   }
-  const pts = forestPoints();
-  // Use the exact same detailed snowy pine seen through the cabin window for every forest tree.
-  // Remove near-duplicate placements so no tree is stacked on top of another; each retained trunk starts at the terrain.
-  const candidates = pts.con.concat(pts.rain, pts.conHi, pts.rainHi).sort((a, b) => a.z - b.z || a.x - b.x);
-  const allTrees = [];
-  const cellSize = 3.2, occupied = new Map();
-  for (const o of candidates) {
-    // Keep a wide, gently curving corridor clear around the walking path.
-    // The camera follows pathX(z), so trees outside this buffer remain scenery
-    // rather than becoming obstacles the player appears to walk through.
-    if (o.z > -18 && o.z < ZC + 24 && Math.abs(o.x - pathX(o.z)) < 18) continue;
-    const cx = Math.floor(o.x / cellSize), cz = Math.floor(o.z / cellSize);
-    let overlaps = false;
-    for (let dx = -1; dx <= 1 && !overlaps; dx++) for (let dz = -1; dz <= 1 && !overlaps; dz++) {
-      const near = occupied.get((cx + dx) + "," + (cz + dz)) || [];
-      if (near.some(q => Math.hypot(q.x - o.x, q.z - o.z) < cellSize)) overlaps = true;
+  // Only build the forest that can actually be seen along the walking route.
+  // Trees are staggered in separated rows, leaving a broad, readable snowy path.
+  // Near trees use the hero mesh, middle distance uses a lighter mesh, and the
+  // far edge uses the lowest detail. Nothing is placed behind the visible route.
+  const nearTrees = [], midTrees = [], farTrees = [], rndTree = mulb(20261217);
+  for (let z = -12; z <= ZC + 8; z += 21) {
+    for (const side of [-1, 1]) {
+      const jitterZ = (rndTree() - .5) * 9;
+      const jitterX = (rndTree() - .5) * 9;
+      const rowZ = z + jitterZ;
+      const cx = pathX(rowZ);
+      const addTree = (arr, distance, scale) => {
+        const x = cx + side * (distance + jitterX);
+        arr.push({ x, y: terrainH(x, rowZ) - .08, z: rowZ,
+          r: (rndTree() - .5) * .3, tx: (rndTree() - .5) * .025,
+          tz: (rndTree() - .5) * .025, w: .9 + rndTree() * .2,
+          c: .9 + rndTree() * .1, s: scale * (.85 + rndTree() * .3) });
+      };
+      addTree(nearTrees, 25 + rndTree() * 15, 2.8);
+      if (rndTree() > .12) addTree(midTrees, 55 + rndTree() * 27, 2.45);
+      if (rndTree() > .3) addTree(farTrees, 95 + rndTree() * 34, 2.1);
     }
-    if (overlaps) continue;
-    o.y = terrainH(o.x, o.z) - .08;
-    allTrees.push(o);
-    const key = cx + "," + cz;
-    if (!occupied.has(key)) occupied.set(key, []);
-    occupied.get(key).push(o);
   }
-  if (allTrees.length) sc.add(scatter(pineGeo(11, LOWPOW ? 1 : 2), allTrees.map(o => ({...o, s:o.s*3.4}))));
-  sc.add(scatter(bushGeo(), pts.bush)); sc.add(scatter(rockGeo(), pts.rock)); sc.add(scatter(logGeo(), pts.log));
+  sc.add(scatter(pineGeo(11, LOWPOW ? 1 : 2), nearTrees));
+  sc.add(scatter(pineGeo(23, 1), midTrees));
+  sc.add(scatter(pineGeo(37, 0), farTrees));
   OUT.cabin = cabinOutside(sc);
   // blizzard: flakes are fixed in the world and tiled round the camera, so speed turns them into streaks
   const SN = LOWPOW ? 2200 : 4600, B = OUT.box = new THREE.Vector3(240, 150, 240), base = OUT.snowBase = new Float32Array(SN * 3), pos = new Float32Array(SN * 3);
@@ -2443,7 +2443,7 @@ function outFrame(t) {
   const dt = OUT.last ? Math.min(.05, Math.max(.001, (t - OUT.last) / 1000)) : .016; OUT.last = t; OUT.T += dt; const T = OUT.T;
   if (OUT.mode === "walk") {
     const v = OUT.v = (3.15 + .35 * sstep(0, 12, T)) * 1.75; OUT.z += v * dt;
-    const z = OUT.z, x = pathX(z) + Math.sin(T * .22) * .28, ph = OUT.ph += v * dt * Math.PI / 3.8, k = Math.floor(ph / Math.PI);
+    const z = OUT.z, x = pathX(z), ph = OUT.ph += v * dt * Math.PI / 3.8, k = Math.floor(ph / Math.PI);
     if (k > OUT.step) { OUT.step = k; crunch(); if (k % 2 === 0) breathe(.05 + .06 * sstep(0, 10, T)); }
     const y = terrainH(x, z) + EYEO + Math.sin(ph * 2) * .075;
     OUT.px = x; OUT.py = y; OUT.pz = z;
