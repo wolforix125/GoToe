@@ -159,6 +159,7 @@ body{height:100dvh}
 #tut.show{display:block} #tut b{color:var(--grn);font-weight:normal} #tut .dim{color:var(--dim);font-size:8px}
 #tut .tr{display:flex;gap:8px;justify-content:space-between;align-items:center;margin-top:8px} #tut .hint{color:var(--grn)}
 body.tut #netToast{display:none!important}
+#viewBtn{position:absolute;right:10px;bottom:10px;z-index:9;display:none} body.tut #viewBtn{bottom:auto;top:10px}
 </style>
 <script src="https://cdnjs.cloudflare.com/ajax/libs/three.js/r128/three.min.js"></script>
 <script src="https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2.45.4/dist/umd/supabase.js"></script>
@@ -171,6 +172,7 @@ body.tut #netToast{display:none!important}
     <div class="wvmenu" id="wvMenu"><div class="wvwho">PLAYING AS: <span id="netTag"></span></div>
       <div class="wvgrid"><button class="ctl" id="acctBtn">SIGN IN</button><button class="ctl" id="lbBtn">LEADERBOARD</button><button class="ctl" id="howBtn">HOW TO PLAY</button><button class="ctl" id="soundBtn">SOUND: ON</button></div><button class="ctl" id="sizeBtn" style="margin-top:8px">BOARD: 3x3</button><div class="wvwho" id="sizeNote" style="margin:8px 0 0;font-size:7px;line-height:1.8"></div></div></div><div id="story"></div>
   <div id="netToast"></div>
+  <button class="ctl" id="viewBtn">TOP VIEW [T]</button>
   <div id="tut"><b>THE DEALER</b> <span class="dim" id="tutN"></span><div id="tutTxt"></div><div class="tr"><button class="ctl" id="tutSkip">SKIP TUTORIAL</button><button class="ctl" id="tutNext">NEXT</button></div></div>
   <div id="howPanel" class="modal"><div id="howBox" class="lbbox"></div><button class="ctl" id="howClose">Close</button></div>
   <div id="lbPanel" class="modal"><div id="lb2" class="lbbox"></div><button class="ctl" id="lbClose">Close</button></div>
@@ -382,7 +384,7 @@ const MoveLog = { id: "", mode: 3, moves: [] };   // 0..n-1 = a stone on that ce
 const $ = id => document.getElementById(id);
 /* ---------- Dealer voice and sound ---------- */
 const LINES = {
-  start: ["Sit. The table is already warm.", "Place your stones. Mine are patient.", "Nobody leaves until we have both rung the bell."],
+  start: ["Sit. The fire is lit and the door is locked.", "Place your stones. Mine are patient.", "Nobody leaves until we have both rung the bell."],
   bot: ["Interesting. Wrong, but interesting.", "Every stone is a promise.", "I have all night.", "You hesitate. I notice.", "Careful. That was almost clever.", "The table remembers."],
   pass: ["You pass. I will not.", "Out of nerve already?", "Giving up ground is still a choice."],
   win: ["Again? The table never closes.", "Thank you for playing.", "You were so close. Almost."],
@@ -420,7 +422,7 @@ function announceEnd(s) {
 
 
 Object.assign(LINES, {
-  start: ["Sit. The table is already warm.", "Nobody leaves until we have both rung the bell.", "I have been waiting a very long time.", "Place your stones. Mine are patient."],
+  start: ["Sit. The fire is lit and the door is locked.", "Nobody leaves until we have both rung the bell.", "I have been waiting a very long time.", "Place your stones. Mine are patient."],
   bot: ["Interesting. Wrong, but interesting.", "Every stone is a promise.", "I can hear you breathing.", "You hesitate. I notice.", "The table remembers.", "Closer now."],
   pass: ["You pass. I will not.", "Out of nerve already?", "Do not look away."],
   win: ["Thank you for playing.", "You were so close. Almost.", "The table keeps what it wins."],
@@ -549,7 +551,7 @@ renderer.shadowMap.enabled = true; renderer.shadowMap.type = THREE.PCFSoftShadow
 renderer.outputEncoding = THREE.sRGBEncoding; renderer.setPixelRatio(Math.min(devicePixelRatio, 1.5));
 stage.insertBefore(renderer.domElement, stage.firstChild);
 const scene = new THREE.Scene(); scene.background = new THREE.Color(0x050203); scene.fog = new THREE.Fog(0x070204, 14, 34);
-const camera = new THREE.PerspectiveCamera(62, 1, .1, 80), cam = { y: 9.5, z: 12.5, k: 1 };
+const camera = new THREE.PerspectiveCamera(62, 1, .1, 220), cam = { y: 9.5, z: 12.5, k: 1 };
 let postResize = null;
 function fit() {
   const w = stage.clientWidth, h = stage.clientHeight || 1;
@@ -698,6 +700,138 @@ const candles = [];
   const light = new THREE.PointLight(0xff8a2c, .6, 13, 1); light.position.set(x, 1.7, z); scene.add(light);
   candles.push({ light, flame });
 });
+
+/* ---------- THE CABIN: a big log cabin on a 4x4 grid of 28-unit blocks (112 x 112). The table fills ONE block: the back-left corner block, against the window wall.
+   x -14..98, z -22..90, floor y -6.5, ceiling y 30. Window in the left wall, fireplace in the back wall, forest and moon outside, doors on the back and front walls. ---------- */
+const cabin = new THREE.Group(); scene.add(cabin); scene.fog.near = 18; scene.fog.far = 80;
+const BLK = 28, CX0 = -14, CX1 = 98, CZ0 = -22, CZ1 = 90, FY = -6.5, CY = 30, WH = CY - FY, WM = (CY + FY) / 2, CXM = (CX0 + CX1) / 2, CZM = (CZ0 + CZ1) / 2;
+function logTex(rx, ry) {   // four stacked logs per tile, with grain and a dark gap between them
+  const c = document.createElement("canvas"); c.width = c.height = 256; const x = c.getContext("2d");
+  for (let r = 0; r < 4; r++) {
+    const y0 = r * 64, gr = x.createLinearGradient(0, y0, 0, y0 + 64); gr.addColorStop(0, "#4a2f1a"); gr.addColorStop(.35, "#6a4526"); gr.addColorStop(1, "#1e1008");
+    x.fillStyle = gr; x.fillRect(0, y0, 256, 64); x.strokeStyle = "rgba(20,10,4,.45)"; x.lineWidth = 1;
+    for (let k = 0; k < 9; k++) { const y = y0 + 6 + Math.random() * 52, a = Math.random() * 6; x.beginPath(); for (let i = 0; i <= 256; i += 16) x.lineTo(i, y + Math.sin(i / 40 + a) * 2); x.stroke(); }
+    x.fillStyle = "#0c0603"; x.fillRect(0, y0 + 61, 256, 3);
+  }
+  const t = new THREE.CanvasTexture(c); t.encoding = THREE.sRGBEncoding; t.wrapS = t.wrapT = THREE.RepeatWrapping; t.repeat.set(rx, ry); return t;
+}
+const cbn = (geo, mat, x, y, z, ry = 0) => { const m = new THREE.Mesh(geo, mat); m.position.set(x, y, z); m.rotation.y = ry; m.receiveShadow = true; cabin.add(m); return m; };
+const bxg = (w, h, d) => new THREE.BoxGeometry(w, h, d);
+const wallP = (w, h, x, y, z, ry) => cbn(new THREE.PlaneGeometry(w, h), std({ map: logTex(w / 8, h / 8), roughness: .95, color: 0xb89a7a }), x, y, z, ry);
+const frameM = std({ color: 0x1c0f06, roughness: .9 }), stone = std({ color: 0x3a3532, roughness: 1 }), soot = std({ color: 0x0a0605, roughness: 1 });
+// shell: back, front and right walls; the left wall has a hole for the window (x = -14, window z -10.5..-1.5, y 2..13)
+wallP(112, WH, CXM, WM, CZ0, 0); wallP(112, WH, CXM, WM, CZ1, Math.PI); wallP(112, WH, CX1, WM, CZM, -Math.PI / 2);
+wallP(11.5, WH, CX0, WM, -16.25, Math.PI / 2); wallP(91.5, WH, CX0, WM, 44.25, Math.PI / 2); wallP(9, 8.5, CX0, FY + 4.25, -6, Math.PI / 2); wallP(9, 17, CX0, 21.5, -6, Math.PI / 2);
+cbn(bxg(.8, .6, 10), frameM, CX0 + .4, 2, -6); cbn(bxg(.8, .6, 10), frameM, CX0 + .4, 13, -6); cbn(bxg(.8, 11, .6), frameM, CX0 + .4, 7.5, -10.5); cbn(bxg(.8, 11, .6), frameM, CX0 + .4, 7.5, -1.5);
+cbn(bxg(.3, 11, .3), frameM, CX0 + .3, 7.5, -6); cbn(bxg(.3, .3, 9), frameM, CX0 + .3, 7.5, -6);
+// ceiling, beams, planks on the floor, rugs
+const ceil = cbn(new THREE.PlaneGeometry(112, 112), std({ map: wood("#2a180c", "#0a0502"), roughness: .95 }), CXM, CY, CZM); ceil.rotation.x = Math.PI / 2;
+const beamM = std({ color: 0x2a170b, roughness: .95 });
+for (let z = -18; z < CZ1; z += 8) cbn(bxg(112, 1.2, 1.2), beamM, CXM, CY - .6, z);
+[0, 28, 56, 84].forEach(x => cbn(bxg(1.2, 1.4, 112), beamM, x, CY - 1.3, CZM));
+floor.visible = false;   // the old 80x80 floor: replaced by the cabin's planks
+const pl = wood("#2b1a0e", "#0a0502"); pl.repeat.set(14, 14);
+const cfloor = cbn(new THREE.PlaneGeometry(112, 112), std({ map: pl, roughness: .9 }), CXM, FY, CZM); cfloor.rotation.x = -Math.PI / 2;
+const rugAt = (w, d, x, z, col, y) => { const m = cbn(new THREE.PlaneGeometry(w, d), std({ color: col, roughness: 1 }), x, FY + y, z); m.rotation.x = -Math.PI / 2; return m; };
+rugAt(24, 24, 0, -3.25, 0x3a1114, .04); rugAt(21, 21, 0, -3.25, 0x1f0d10, .05); rugAt(18, 9, 24, -4, 0x2a1a22, .04);
+// doors: back wall (left of the dealer) and front wall (where you come in)
+[[-7.5, CZ0 + .2], [30, CZ1 - .2]].forEach(([x, z]) => { cbn(bxg(9, 17, .4), std({ color: 0x2a1608, roughness: .9 }), x, FY + 8.5, z); cbn(new THREE.SphereGeometry(.3, 8, 6), std({ color: 0x8a6a2a, roughness: .4, metalness: .6 }), x + 3, FY + 8, z + (z < 0 ? .4 : -.4)); });
+// fireplace in the back wall at x 11..29: two stone piers, a lintel, a mantel, a hearth slab and a firebox with logs, flames and sparks
+const FX = 20, FZ = CZ0;
+cbn(bxg(4, WH, 7), stone, FX - 7, WM, FZ + 3.5); cbn(bxg(4, WH, 7), stone, FX + 7, WM, FZ + 3.5); cbn(bxg(10, WH - 9, 7), stone, FX, FY + 9 + (WH - 9) / 2, FZ + 3.5);
+cbn(bxg(10, 9, .3), soot, FX, FY + 4.5, FZ + .2); cbn(bxg(10, .5, 7), stone, FX, FY + .25, FZ + 3.5); cbn(bxg(16, .5, 4), stone, FX, FY + .25, FZ + 9); cbn(bxg(20, .7, 8), frameM, FX, FY + 9.4, FZ + 3.9);
+const fireG = new THREE.Group(); fireG.position.set(FX, FY + .5, FZ + 3.8); cabin.add(fireG);
+const logM2 = new THREE.MeshLambertMaterial({ color: 0x2a170b, emissive: 0x3a0e00 });
+[[-.9, .6, 0], [.9, .6, .15], [0, 1.5, 0]].forEach(([z, y, r]) => { const lg = new THREE.Mesh(new THREE.CylinderGeometry(.6, .6, 7, 8), logM2); lg.rotation.z = Math.PI / 2; lg.rotation.y = r; lg.position.set(0, y, z); fireG.add(lg); });
+const ember = new THREE.Mesh(bxg(7.5, .5, 3.4), new THREE.MeshBasicMaterial({ color: 0xff4a10 })); ember.position.set(0, .3, 0); fireG.add(ember);
+const flames = [], flameCols = [0xff4a10, 0xff7a1c, 0xffa83a, 0xffd25a];
+for (let i = 0; i < 9; i++) { const sx = .9 + (i % 3) * .35, sy = 3.2 + (i % 4) * 1.1 + (i === 4 ? 1.6 : 0);
+  const m = new THREE.Mesh(new THREE.ConeGeometry(1, 1, 7, 1, true), new THREE.MeshBasicMaterial({ color: flameCols[i % 4], transparent: true, opacity: .8, blending: THREE.AdditiveBlending, depthWrite: false, side: THREE.DoubleSide }));
+  m.position.set((i - 4) * .75, 1, ((i * 7) % 5 - 2) * .35); fireG.add(m); flames.push({ m, sx, sy, ph: i * 1.9 }); }
+const sparkN = 30, sparkA = new Float32Array(sparkN * 3), sparkG = new THREE.BufferGeometry();
+for (let i = 0; i < sparkN; i++) { sparkA[i * 3] = (Math.random() - .5) * 6; sparkA[i * 3 + 1] = Math.random() * 7; sparkA[i * 3 + 2] = (Math.random() - .5) * 2; }
+sparkG.setAttribute("position", new THREE.BufferAttribute(sparkA, 3)); fireG.add(new THREE.Points(sparkG, new THREE.PointsMaterial({ color: 0xffb040, size: .4, transparent: true, opacity: .9, blending: THREE.AdditiveBlending, depthWrite: false })));
+const fireL = new THREE.PointLight(0xff6a1c, .9, 70, 1); fireL.position.set(FX, FY + 4.5, FZ + 8); scene.add(fireL); candles.push({ light: fireL, flame: new THREE.Object3D(), k: 2.4 });
+let fireK = 1;
+const toggleTop = () => { if (!viewBtnOn) return; topView = !topView; $("viewBtn").textContent = topView ? "NORMAL VIEW [T]" : "TOP VIEW [T]"; };
+$("viewBtn").onclick = toggleTop;
+addEventListener("keydown", e => { if ((e.key === "t" || e.key === "T") && !e.ctrlKey && !e.metaKey && !e.altKey && !/INPUT|TEXTAREA/.test((e.target.tagName || ""))) toggleTop(); });
+const WALK_AT = 900, WALK_MS = 7200, EYE = 7.4, DOOR = { x: 30, z: 84 };   // the walk: starts at the front door, ~77 units (about 13 steps) to the table
+let walkStep = -1, topView = false, topK = 0, viewBtnOn = false;
+function walkCam(np, wk) {
+  const u = Math.max(0, Math.min(1, (wk - .84) / .16)), sit = u * u * (3 - 2 * u), ph = wk * 13 * Math.PI, k = Math.floor(ph / Math.PI);
+  if (k > walkStep && wk > 0) { walkStep = k; if (wk < .97) footstep(); }
+  np.x = DOOR.x + (np.x - DOOR.x) * wk + Math.sin(ph) * .14 * (1 - sit); np.z = DOOR.z + (np.z - DOOR.z) * wk; np.y = EYE + (np.y - EYE) * sit + Math.cos(ph * 2) * .16 * (1 - sit);
+}
+function cabinFrame(t, dim) {   // per frame: the fire dances (and sinks when the lights go out), sparks rise
+  fireK += ((dim ? .3 : 1) - fireK) * .06;
+  flames.forEach((f, i) => { const n = Math.sin(t * .011 + f.ph) * .5 + Math.sin(t * .029 + f.ph * 2.3) * .5 + (Math.random() - .5) * .3, sy = f.sy * (1 + n * .3) * fireK + .05, sx = f.sx * (1 + n * .1) * (.5 + .5 * fireK);
+    f.m.scale.set(sx, sy, sx); f.m.position.y = .9 + sy / 2; f.m.rotation.z = n * .1; f.m.rotation.y += .03; });
+  ember.material.color.setRGB(1, .2 + .1 * Math.sin(t * .01), .03);
+  for (let i = 0; i < sparkN; i++) { sparkA[i * 3 + 1] += .045 * (.5 + fireK); sparkA[i * 3] += Math.sin(t * .003 + i) * .01; if (sparkA[i * 3 + 1] > 9) { sparkA[i * 3 + 1] = 1.5; sparkA[i * 3] = (Math.random() - .5) * 5; } }
+  sparkG.attributes.position.needsUpdate = true;
+}
+// furniture near the fire: a couch facing it, and a bookshelf by the chimney
+const cm = std({ color: 0x4a1a1a, roughness: .95 });
+cbn(bxg(16, 3.2, 6), cm, 24, FY + 1.6, -6); cbn(bxg(16, 4.8, 1.4), cm, 24, FY + 4.4, -3.1); cbn(bxg(1.6, 2.4, 6), cm, 16.8, FY + 3.4, -6); cbn(bxg(1.6, 2.4, 6), cm, 31.2, FY + 3.4, -6);
+cbn(bxg(12, 20, 2.6), frameM, 40, FY + 10, CZ0 + 1.4); [5, 10, 15].forEach(y => { cbn(bxg(11.6, .4, 2.8), beamM, 40, FY + y, CZ0 + 1.6); for (let i = 0; i < 7; i++) cbn(bxg(.9, 3 + (i % 3) * .6, 1.8), std({ color: [0x5a1a1a, 0x1a2a4a, 0x2a4a2a, 0x6a5a2a][(i + y) % 4], roughness: .9 }), 35.2 + i * 1.5, FY + y + 1.7, CZ0 + 1.6); });
+// outside: snowy ground, a moon, stars and a pine forest seen through the window
+const snow = new THREE.Mesh(new THREE.PlaneGeometry(900, 900), new THREE.MeshLambertMaterial({ color: 0x9fb0c8 })); snow.rotation.x = -Math.PI / 2; snow.position.y = FY - .15; scene.add(snow);
+const moonM = new THREE.Mesh(new THREE.SphereGeometry(7, 16, 12), new THREE.MeshBasicMaterial({ color: 0xdfe8ff, fog: false })); moonM.position.set(-90, 34, -106); scene.add(moonM);
+const moonL = new THREE.PointLight(0x7f9bd8, .5, 110, 1); moonL.position.set(-30, 26, -6); scene.add(moonL); candles.push({ light: moonL, flame: new THREE.Object3D(), k: 1.7 });
+{ const sp = new Float32Array(300 * 3); for (let i = 0; i < 300; i++) { const th = Math.random() * Math.PI * 2, ph = Math.acos(.15 + Math.random() * .85); sp[i * 3] = 190 * Math.sin(ph) * Math.cos(th); sp[i * 3 + 1] = 190 * Math.cos(ph); sp[i * 3 + 2] = 190 * Math.sin(ph) * Math.sin(th); }
+  const sg = new THREE.BufferGeometry(); sg.setAttribute("position", new THREE.BufferAttribute(sp, 3)); scene.add(new THREE.Points(sg, new THREE.PointsMaterial({ color: 0xdfe8ff, size: 1.3, fog: false }))); }
+/* ---------- THE FOREST: every pine is modelled procedurally (bark ridges + moss + roots, tiers of branches with twigs, needle sprays, snow, pine cones, fallen sticks),
+   merged into one BufferGeometry (vertex colours). lvl 2 = hero (~20k triangles), 1 = mid, 0 = far. Only ONE tree is placed (see below). ---------- */
+const LOWPOW = (navigator.hardwareConcurrency || 8) <= 4 || (window.matchMedia && matchMedia("(pointer:coarse)").matches);   // phones / weak CPUs: fewer + simpler trees
+function pineGeo(seed, lvl) {
+  let sd = (seed * 9301 + 49297) % 2147483647; const R = () => (sd = (sd * 16807) % 2147483647) / 2147483647;
+  const P = [], N = [], Cc = [], V = new THREE.Vector3(), UP = new THREE.Vector3(0, 1, 0), ID = new THREE.Quaternion(), tmp = new THREE.Color(), mm = new THREE.Matrix4(), nm = new THREE.Matrix3(), q = new THREE.Quaternion(), sc = new THREE.Vector3(), ps = new THREE.Vector3();
+  const cyl = new THREE.CylinderGeometry(.12, .5, 1, 5, 1, true).toNonIndexed(), cone4 = new THREE.ConeGeometry(.5, 1, 4, 1, true).toNonIndexed(), cone6 = new THREE.ConeGeometry(.5, 1, 6, 1).toNonIndexed(), ball = new THREE.SphereGeometry(.5, 6, 4).toNonIndexed();
+  const add = (g, pos, quat, scl, cf) => { mm.compose(pos, quat, scl); nm.getNormalMatrix(mm); const pa = g.attributes.position, na = g.attributes.normal;
+    for (let i = 0; i < pa.count; i++) { V.fromBufferAttribute(pa, i); const lx = V.x, ly = V.y, lz = V.z; V.applyMatrix4(mm); P.push(V.x, V.y, V.z); V.fromBufferAttribute(na, i).applyMatrix3(nm).normalize(); N.push(V.x, V.y, V.z); cf(tmp, lx, ly, lz); Cc.push(tmp.r, tmp.g, tmp.b); } };
+  const bark = (c, x, y, z) => c.setRGB(.17 + (y + .5) * .02, .1, .055), snowC = (c, x, y, z) => c.setRGB(.8 + (y + .5) * .14, .86 + (y + .5) * .09, .95 + (y + .5) * .04), coneC = (c, x, y, z) => c.setRGB(.2, .11, .05 + (y + .5) * .03);
+  const limb = (from, dir, len, dia, cf) => { q.setFromUnitVectors(UP, dir); ps.copy(dir).multiplyScalar(len / 2).add(from); add(cyl, ps, q, sc.set(dia, len, dia), cf || bark); };
+  const spray = (at, dir, len) => { const sh = .7 + R() * .6; q.setFromUnitVectors(UP, dir); ps.copy(dir).multiplyScalar(len / 2).add(at); const d = len * .5;   // a tuft of needles: dark at the base, lighter at the tip
+    add(cone4, ps, q, sc.set(d, len, d), (c, x, y, z) => { const u = y + .5; c.setRGB((.03 + .08 * u) * sh, (.12 + .19 * u) * sh, (.07 + .1 * u) * sh); }); };
+  const snowCap = (at, dia, h) => add(cone6, ps.copy(at).add(sc.set(0, h * .5, 0)), ID, sc.set(dia, h, dia), snowC);
+  // ---- trunk: ridged, leaning, flared at the root, mossy on one side
+  const nSeg = [5, 8, 12][lvl], nRad = [5, 8, 12][lvl], TH = 10.6, ring = [];
+  for (let i = 0; i <= nSeg; i++) { const y = i / nSeg * TH, r = .55 * Math.pow(1 - y / (TH + .3), .85) + .04 + .55 * Math.exp(-y * 1.4), cx = Math.sin(y * .45 + seed) * .14 * y / 10, cz = Math.cos(y * .37 + seed * 2) * .14 * y / 10, row = [];
+    for (let j = 0; j < nRad; j++) { const a = j / nRad * Math.PI * 2, bump = 1 + .13 * Math.sin(a * 5 + y * .8 + seed) + .07 * Math.sin(a * 11 - y * 1.7) + (R() - .5) * .05; row.push([cx + Math.cos(a) * r * bump, y, cz + Math.sin(a) * r * bump, bump, a, cx, cz]); } ring.push(row); }
+  const tri = (A, B, C2, col) => { const ux = B[0] - A[0], uy = B[1] - A[1], uz = B[2] - A[2], vx = C2[0] - A[0], vy = C2[1] - A[1], vz = C2[2] - A[2]; let nx = uy * vz - uz * vy, ny = uz * vx - ux * vz, nz = ux * vy - uy * vx;
+    if (nx * (A[0] - A[5]) + nz * (A[2] - A[6]) < 0) { const t = B; B = C2; C2 = t; nx = -nx; ny = -ny; nz = -nz; } const l = Math.hypot(nx, ny, nz) || 1;
+    [A, B, C2].forEach(v => { P.push(v[0], v[1], v[2]); N.push(nx / l, ny / l, nz / l); Cc.push(col[0], col[1], col[2]); }); };
+  for (let i = 0; i < nSeg; i++) for (let j = 0; j < nRad; j++) { const A = ring[i][j], B = ring[i][(j + 1) % nRad], C2 = ring[i + 1][(j + 1) % nRad], D = ring[i + 1][j];
+    const t = Math.max(0, Math.min(1, (A[3] - .85) / .3)); let col = [.07 + .2 * t, .04 + .12 * t, .02 + .07 * t];
+    if (Math.cos(A[4]) > .35 && A[1] < 6.5) { const m = .5 * (Math.sin(A[1] * 1.3 + seed) * .5 + .5); col = [col[0] * (1 - m) + .1 * m, col[1] * (1 - m) + .2 * m, col[2] * (1 - m) + .07 * m]; }   // moss
+    tri(A, B, C2, col); tri(A, C2, D, col); }
+  // ---- roots, stubs of dead lower branches, the leader and a snow-capped tip
+  if (lvl >= 1) for (let i = 0, n = lvl === 2 ? 7 : 5; i < n; i++) { const a = i / n * 6.28 + R(); limb(new THREE.Vector3(Math.cos(a) * .3, .5, Math.sin(a) * .3), new THREE.Vector3(Math.cos(a), -.45, Math.sin(a)).normalize(), 1.5 + R() * .9, .42 - R() * .12); }
+  if (lvl === 2) for (let i = 0; i < 8; i++) { const a = R() * 6.28, y = 1 + R() * 2.4; limb(new THREE.Vector3(0, y, 0), new THREE.Vector3(Math.cos(a), .15, Math.sin(a)).normalize(), .5 + R() * .5, .2); }
+  limb(new THREE.Vector3(0, 9.6, 0), UP, 1.4, .14); for (let m = 0; m < [3, 4, 6][lvl]; m++) { const a = m / [3, 4, 6][lvl] * 6.28; spray(new THREE.Vector3(0, 9.6 + m * .12, 0), new THREE.Vector3(Math.cos(a) * .5, 1, Math.sin(a) * .5).normalize(), 1.1 + R() * .5); }
+  spray(new THREE.Vector3(0, 10.3, 0), UP, 1.2); if (lvl >= 1) snowCap(new THREE.Vector3(0, 9.7, 0), .8, .3);
+  // ---- whorls of branches, each with foliage sprays along it, snow on top, (hero) twigs and pine cones
+  const nT = [6, 9, 12][lvl], bn = [5, 6, 8][lvl], ns = [2, 3, 5][lvl], nsp = [2, 2, 2][lvl], S = new THREE.Vector3(), dir = new THREE.Vector3(), side = new THREE.Vector3(), sdir = new THREE.Vector3(), p = new THREE.Vector3(), td = new THREE.Vector3();
+  const at = (u, L) => p.copy(dir).multiplyScalar(L * u).add(S).add(sc.set(0, -.3 * L * u * u, 0));
+  for (let k = 0; k < nT; k++) { const t = k / (nT - 1), y = 1.6 + t * 8.2, Lmax = (3.6 * Math.pow(1 - t, .8) + .45) * (.85 + R() * .3), off = R() * 6.28, nb = Math.max(4, bn - Math.floor(t * 3));
+    for (let j = 0; j < nb; j++) { const a = off + j * 6.2832 / nb + (R() - .5) * .5, pit = -.5 + t * .8 + (R() - .5) * .18, L = Lmax * (.8 + R() * .4);
+      dir.set(Math.cos(a) * Math.cos(pit), Math.sin(pit), Math.sin(a) * Math.cos(pit)); S.set(0, y + (R() - .5) * .3, 0); limb(S, dir, L, .17 * (1 - t * .5) + .04);
+      for (let i = 0; i < ns; i++) { const u = .25 + .75 * (i + .5) / ns; at(u, L); const bx = p.x, by = p.y, bz = p.z;
+        for (let m = 0; m < nsp; m++) { side.set(-dir.z, 0, dir.x).multiplyScalar((R() - .5) * 1.6).add(sc.set(0, (R() - .4) * .9, 0)); sdir.copy(dir).multiplyScalar(.7).add(side).normalize();
+          spray(p.set(bx, by, bz), sdir, (.7 + R() * .5) * (1 - u * .45) * (.6 + (1 - t) * .5) + .35); } }
+      { at(1, L); spray(p, dir, .9 * (1 - t * .4) + .3); }
+      for (let m = 0, n2 = [1, 1, 2][lvl]; m < n2; m++) { at(.35 + .35 * m + R() * .1, L); if (lvl >= 1 || R() < .5) snowCap(p, .5 + L * .22, .22); }
+      if (lvl === 2) { for (const sg of [-1, 1]) for (const u of [.5]) { const ta = a + sg * .75; td.set(Math.cos(ta) * Math.cos(pit * .5), Math.sin(pit * .5) + .05, Math.sin(ta) * Math.cos(pit * .5)).normalize();
+          at(u, L); const TS = p.clone(), tl = L * .34; limb(TS, td, tl, .07); for (let m = 0; m < 2; m++) spray(p.copy(td).multiplyScalar(tl * (.55 + .45 * m)).add(TS), td.clone().add(sc.set(0, R() * .4 - .1, 0)).normalize(), .6 + R() * .3); snowCap(p.copy(td).multiplyScalar(tl * .5).add(TS), .45, .16); }
+        if (R() < .15) { at(.8, L); add(ball, p.add(sc.set(0, -.28, 0)), ID, sc.set(.22, .38, .22), coneC); } } } }
+  // ---- the foot of the tree: snow ring, needle litter, fallen sticks
+  snowCap(ps.set(0, .02, 0), 4.6, .5); if (lvl === 2) { add(cone6, ps.set(0, .06, 0), ID, sc.set(3.4, .1, 3.4), (c) => c.setRGB(.06, .045, .03));
+    for (let i = 0; i < 4; i++) { const a = R() * 6.28, r = 1.8 + R() * 1.6; limb(new THREE.Vector3(Math.cos(a) * r, .18, Math.sin(a) * r), new THREE.Vector3(Math.cos(a + 1.4), 0, Math.sin(a + 1.4)), 1.4 + R() * 1.1, .15); } }
+  const g = new THREE.BufferGeometry(); g.setAttribute("position", new THREE.Float32BufferAttribute(P, 3)); g.setAttribute("normal", new THREE.Float32BufferAttribute(N, 3)); g.setAttribute("color", new THREE.Float32BufferAttribute(Cc, 3)); g.computeBoundingSphere(); return g;
+}
+// ONE tree only: a single hero pine, placed so it is framed by the window (the sight line from the seat through the window passes x -36 at z -47..-24); nothing else grows in view
+{ const tree = new THREE.Mesh(pineGeo(11, LOWPOW ? 1 : 2), new THREE.MeshLambertMaterial({ vertexColors: true, emissive: 0x02060a })); tree.position.set(-36, FY - .1, -34); tree.scale.setScalar(2); tree.rotation.y = 1.1; scene.add(tree); }
 
 const DS = 2.2;   // dealer scale: he is a looming figure, but every part of him is built to human proportions (head ~1/7 of sitting height, arms ~1.7 heads per segment)
 const dealer3 = new THREE.Group(); dealer3.position.set(0, -4.4, -9.4); dealer3.scale.setScalar(DS); scene.add(dealer3);
@@ -1380,7 +1514,8 @@ function frame3d(t) {
   const out = t < blackoutUntil, target = lightsOut ? .04 : out ? .12 : (endAnim === "win" ? 2.4 : endAnim === "wake" ? .7 : endAnim === "lose" ? .4 : 1.3) * (DF.frozen ? .95 : .9 + .1 * Math.sin(t * .013) * Math.random());
   spotLevel += (target - spotLevel) * (lightsOut ? .03 : .5); const ik = introStart === null ? 0 : 1 - Math.pow(1 - Math.max(0, Math.min(1, (t - introStart - 2200) / 4500)), 3), lk = ik > 0 && ik < 1 && Math.random() < .35 ? .12 : ik; spot.intensity = spotLevel * lk;
   candles.forEach((c, n) => { const f = lightsOut || out || endAnim === "lose" ? .1 : .75 + .25 * Math.sin(t * .013 + n * 2) * Math.random();
-    c.light.intensity = .6 * f * lk * (endAnim === "win" ? 2.2 : 1); c.flame.scale.set(.9 + .1 * f, 1.9 * f, .9 + .1 * f); });
+    c.light.intensity = .6 * (c.k || 1) * f * lk * (endAnim === "win" ? 2.2 : 1); c.flame.scale.set(.9 + .1 * f, 1.9 * f, .9 + .1 * f); });
+  cabinFrame(t, lightsOut || out || endAnim === "lose");
   if (DF.on) dfTick(t);   // he stays in his chair: the director only moves his hands, his gaze and the camera
   else { const dz = (endAnim === "win" ? -17 : -9.4 + p * .4); dealer3.position.z += (dz - dealer3.position.z) * .02; dealer3.position.y += (-4.4 - dealer3.position.y) * .1; dealer3.position.x += -dealer3.position.x * .1; dealer3.rotation.y += -dealer3.rotation.y * .1;
     dealer3.scale.setScalar(dealer3.scale.x + (DS - dealer3.scale.x) * .05); robe.visible = false; lap.visible = true; chairG.position.z += -chairG.position.z * .1; chairG.rotation.y += -chairG.rotation.y * .1; }
@@ -1393,9 +1528,16 @@ function frame3d(t) {
   if (t > blinkAt + 130) blinkAt = t + 2500 + Math.random() * 4000;
   if (!muted && actx && !over && t > nextBeat) { thump(); nextBeat = t + 1900 - 1200 * p; }
   { jolt *= .86;
-    const np = new THREE.Vector3(mouse.x * .9 + Math.sin(t * .0007) * .12 + (1 - ik) * Math.sin(t * .0004) * 6, cam.y * cam.k - mouse.y * .3 + (1 - ik) * 9 + jolt, cam.z * cam.k * (1 - p * .07) + (1 - ik) * 16),
-      lt = new THREE.Vector3(0, 1.6, -3);
+    const np = new THREE.Vector3(mouse.x * .9 + Math.sin(t * .0007) * .12, cam.y * cam.k - mouse.y * .3 + jolt, cam.z * cam.k * (1 - p * .07)), lt = new THREE.Vector3(0, 1.6, -3);
+    const wk = introStart === null ? 0 : Math.max(0, Math.min(1, (t - introStart - WALK_AT) / WALK_MS));
+    if (wk < 1) walkCam(np, wk);   // the entrance: you WALK in from the front door to the table (steady pace, head bob, footsteps)
     if (DF.on && DF.cp) dfCamera(np, lt);
+    const vbOn = wk >= 1 && !over && !DF.on && !DF.screen; if (vbOn !== viewBtnOn) { viewBtnOn = vbOn; $("viewBtn").style.display = vbOn ? "block" : "none"; if (!vbOn) { topView = false; $("viewBtn").textContent = "TOP VIEW [T]"; } }
+    topK += ((topView && vbOn ? 1 : 0) - topK) * (1 - Math.exp(-dtF * 6));
+    if (topK > .002) {   // top-down: straight above the board, board's far edge (the dealer's side) at the top of the screen
+      const dTop = 5.8 / (Math.tan(31 * Math.PI / 180) * Math.min(1, camera.aspect));
+      np.lerp(new THREE.Vector3(0, .225 + dTop, 1.2), topK); lt.lerp(new THREE.Vector3(0, .225, 1.2), topK); camera.up.set(0, 1 - topK, -topK).normalize();
+    } else camera.up.set(0, 1, 0);
     camera.position.copy(np); camera.lookAt(lt); if (DF.on && DF.roll) camera.rotateZ(DF.roll); }
   if (!DF.frozen) for (let i = 0; i < 120; i++) { dp[i * 3 + 1] += endAnim === "win" ? .03 : -.004; if (dp[i * 3 + 1] < 0) dp[i * 3 + 1] = 12; if (dp[i * 3 + 1] > 12) dp[i * 3 + 1] = 0; dp[i * 3] += Math.sin(t * .0003 + i) * .002; }
   dustG.attributes.position.needsUpdate = true;
@@ -1736,7 +1878,7 @@ function showOver(s, kind) {
   const w = s.over.winner, t = $("overTitle"), sub = $("overSub");
   endAnim = kind; $("over").className = kind + (kind === "lose" && !Post.ok ? " nogl" : "");
   if (kind === "win") { lightsOut = false; stage.classList.add("win"); sting(true); }
-  $("getUp").textContent = "SIT DOWN AGAIN"; $("getUp").disabled = false;
+  $("getUp").textContent = "START OVER"; $("getUp").disabled = false;
   clearTimeout(showOver.t); showOver.t = setTimeout(() => $("getUp").click(), kind === "lose" ? 20000 : 9000);   // you get up on your own after a moment (Space or Enter does it sooner)
   t.classList.toggle("live", !!botSide && w === 3 - botSide);
   if (!w) { t.textContent = "STALEMATE"; sub.textContent = "Nobody leaves. Nobody wins."; }
@@ -1757,12 +1899,11 @@ function loseSequence(s) {   // he reaches through the screen (see dfTick). Runs
   Object.assign(SIG, SIGN(), { on: Post.ok }); for (const k in EVT) delete EVT[k];
   bedDuck(1.6); daStart();
 }
-$("getUp").onclick = async () => {   // sit back down and play again
-  const b = $("getUp"); if (b.disabled) return; b.disabled = true; clearTimeout(showOver.t); const bo = $("blackout"), lose = DF.screen; $("over").classList.remove("show");
+$("getUp").onclick = async () => {   // a full restart: fade out, then reload the page so you start again in the hallway and wake up on the floor
+  const b = $("getUp"); if (b.disabled) return; b.disabled = true; clearTimeout(showOver.t); const bo = $("blackout"), lose = DF.screen;
   if (lose) { staticCrash(280, .22); DF.leave = performance.now(); ambStop(.1); await wait(340); bo.style.transition = "none"; bo.classList.add("on"); void bo.offsetWidth; bo.style.transition = ""; }   // the transmission dies in a crash of static
-  else { bo.classList.add("on"); await wait(1500); }
-  applySize(selSize); say(pick(Game.mode === 4 ? LINES.start4 : LINES.start));
-  await wait(lose ? 150 : 250); bo.classList.remove("on");
+  else { bo.classList.add("on"); await wait(900); }
+  location.reload();
 };
 function who(p) { return !botSide ? (p === 1 ? "BLACK" : "WHITE") : p === 3 - botSide ? "YOU" : "DEALER"; }
 const komiOf = p => p === 2 ? Game.KOMI : 0;   // White (the second player) gets komi, as in Go
@@ -1831,7 +1972,7 @@ function entranceSfx() {   // footsteps down the hall, then the lights buzz on
   try {
     actx = actx || new (window.AudioContext || window.webkitAudioContext)();
     const n = actx.currentTime;
-    for (let i = 0; i < 5; i++) {
+    for (let i = 0; i < 0; i++) {   // (the footsteps are now real: see walkCam)
       const o = actx.createOscillator(), g = actx.createGain(), at = n + i * .55;
       o.type = "sine"; o.frequency.setValueAtTime(75, at); o.frequency.exponentialRampToValueAtTime(35, at + .2);
       g.gain.setValueAtTime(.35, at); g.gain.exponentialRampToValueAtTime(.001, at + .25);
@@ -1848,7 +1989,7 @@ function startMusic() {   // a slow music-box lullaby in a minor key over a low 
   try {
     actx = actx || new (window.AudioContext || window.webkitAudioContext)();
     mg = actx.createGain(); mg.gain.value = muted ? 0 : .5; mg.connect(actx.destination);
-    const dl = actx.createDelay(); dl.delayTime.value = .57; const fb = actx.createGain(); fb.gain.value = .42;
+    const dl = actx.createDelay(); dl.delayTime.value = 1.4; const fb = actx.createGain(); fb.gain.value = .42;
     mg.connect(dl); dl.connect(fb); fb.connect(dl); dl.connect(actx.destination);
     const pat = [12, 15, 19, 17, 15, 14, 12, null, 10, 12, 15, 14, 12, 10, 7, null, 12, 15, 19, 22, 20, 19, 18, null, 15, 14, 12, 10, 7, 10, 12, null];
     const bass = [110, 87.31, 82.41, 73.42]; let step = 0;
@@ -1856,15 +1997,15 @@ function startMusic() {   // a slow music-box lullaby in a minor key over a low 
       const at = actx.currentTime + .05, n = pat[step % 32];
       if (n !== null) [1, 2.76].forEach((m, i) => { const o = actx.createOscillator(), g = actx.createGain();
         o.type = "sine"; o.frequency.value = 220 * Math.pow(2, n / 12) * m;
-        g.gain.setValueAtTime(.16 / (i + 1), at); g.gain.exponentialRampToValueAtTime(.0001, at + 1.5);
-        o.connect(g); g.connect(mg); o.start(at); o.stop(at + 1.6); });
+        g.gain.setValueAtTime(.16 / (i + 1), at); g.gain.exponentialRampToValueAtTime(.0001, at + 3.75);
+        o.connect(g); g.connect(mg); o.start(at); o.stop(at + 4); });
       if (step % 8 === 0) { const o = actx.createOscillator(), g = actx.createGain(), f = actx.createBiquadFilter();
         o.type = "sawtooth"; o.frequency.value = bass[(step / 8 | 0) % 4]; f.type = "lowpass"; f.frequency.value = 220;
-        g.gain.setValueAtTime(0, at); g.gain.linearRampToValueAtTime(.09, at + .8); g.gain.linearRampToValueAtTime(0, at + 3.1);
-        o.connect(f); f.connect(g); g.connect(mg); o.start(at); o.stop(at + 3.2); }
+        g.gain.setValueAtTime(0, at); g.gain.linearRampToValueAtTime(.09, at + 2); g.gain.linearRampToValueAtTime(0, at + 7.75);
+        o.connect(f); f.connect(g); g.connect(mg); o.start(at); o.stop(at + 8); }
       step++;
     };
-    tick(); setInterval(tick, 400);
+    tick(); setInterval(tick, 1000);   // 2.5x slower than before (was 400 ms per step)
   } catch (e) {}
 }
 /* ---------- Intro: static, a drone, whispered lines, then the room fades in ---------- */
@@ -1900,9 +2041,8 @@ async function signWaiver() {   // type your name on the line, press Enter or SI
   playerName = name; inp.value = name; inp.disabled = true; btn.style.display = "none"; $("wvMenu").style.display = "none"; $("seal").style.display = "block"; thud(true); await wait(1100);
   wv.style.display = "none";
 }
-async function enterRoom() {
-
-  $("introT").textContent = ""; startMusic(); entranceSfx(); introStart = performance.now(); await wait(300);
+async function enterRoom(skipWalk) {   // skipWalk (tutorial): appear seated at once
+  $("introT").textContent = ""; startMusic(); if (!skipWalk) entranceSfx(); walkStep = -1; introStart = performance.now() - (skipWalk ? 12000 : 0); await wait(300);
   stage.classList.add("shake"); setTimeout(() => stage.classList.remove("shake"), 650); thud(true); thump();
   $("intro").classList.add("gone"); say(pick(Game.mode === 4 ? LINES.start4 : LINES.start));
 };
@@ -1943,7 +2083,7 @@ async function enterRoom() {
       if (Tut.on || endSeq) return;
       if (phase !== "room") {   // straight from the hallway / waiver menu into the room: no walk, no door
         clearInterval(narrT); $("story").style.opacity = 0; $("waiver").style.display = "none"; lidsEl.style.display = "none";
-        phase = "room"; hall.visible = false; scene.fog = roomFog; renderer.domElement.style.cursor = "default"; await enterRoom();
+        phase = "room"; hall.visible = false; scene.fog = roomFog; renderer.domElement.style.cursor = "default"; await enterRoom(true);
       }
       const g = ++Tut.gen; Tut.on = true; document.body.classList.toggle("tut", true); botSide = 0; clearTimeout(botTimer);
       applySize(3); $("st1").closest(".panel").style.display = "none"; $("hud").style.display = "none"; $("tutBtn").style.display = "none";
