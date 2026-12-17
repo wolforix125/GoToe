@@ -1561,12 +1561,10 @@ function frame3d(t) {
   { jolt *= .86;
     const np = new THREE.Vector3(mouse.x * .9 + Math.sin(t * .0007) * .12, cam.y * cam.k - mouse.y * .3 + jolt, cam.z * cam.k * (1 - p * .07)), lt = new THREE.Vector3(0, 1.6, -3);
     const wk = introStart === null ? 0 : Math.max(0, Math.min(1, (t - introStart - WALK_AT) / WALK_MS));
-    if (wk < 1) walkCam(np, wk);
-    if (SHARK.on && IS.u < 1) islandCam(np, lt);
-    // After the island reveal, retain the exact normal room/cabin camera framing.
-    // Do not force a sea-level/board-only camera: this keeps the dealer visible
-    // across the table, just as he is in the cabin scene.
-    // The Shark death animation moves the Shark model only; the camera stays put.
+    // The Shark encounter uses the Cabin's seated dealer camera verbatim.
+    // Do not run the Cabin's entrance walk or the island/beach camera blend here:
+    // the forest fade must reveal the board from its normal playable viewpoint.
+    if (!SHARK.on && wk < 1) walkCam(np, wk);
     if (DF.on && DF.cp) dfCamera(np, lt);
     const vbOn = wk >= 1 && !over && !DF.on && !DF.screen && IS.u >= 1; if (vbOn !== viewBtnOn) { viewBtnOn = vbOn; $("viewBtn").style.display = vbOn ? "block" : "none"; if (!vbOn) { topView = false; $("viewBtn").textContent = "TOP VIEW [T]"; } }
     topK += ((topView && vbOn ? 1 : 0) - topK) * (1 - Math.exp(-dtF * 6));
@@ -2689,17 +2687,13 @@ function buildIsland() {
   [-1, 1].forEach(s => { const w = new THREE.Mesh(new THREE.PlaneGeometry(1.1, 24), wk); w.rotation.x = -Math.PI / 2; w.rotation.z = s * .2; w.position.set(s * 2.2, .1, -12); fg.add(w); }); isl.add(fg);
   SHARK.sky = new THREE.Color(0xf2d2aa); SHARK.fog = new THREE.Fog(0xe6c9a6, 160, 900);
 }
-function islandCam(np, lt) {
-  // Leave the beach scenery behind and settle directly into the same seated board view as the Cabin.
-  const e = ease(IS.u);
-  np.lerp(new THREE.Vector3(0, 14.2, 24), 1 - e);
-  lt.lerp(new THREE.Vector3(0, .225, 0), 1 - e);
-}
 async function islandEnter(bo) {
   buildIsland(); restoreDealer(); sharkify(); if (SHARK.rig) SHARK.rig.visible = true;
   cabin.visible = false; [snow, moonM, moonL, fireL, ...ROOM_ONLY].forEach(o => { if (o) o.visible = false; });
   SHARK.isl.visible = true; scene.background = SHARK.sky; scene.fog = SHARK.fog; spot.color.set(0xfff0d8);
-  camera.far = 2400; camera.fov = 62; camera.up.set(0, 1, 0); camera.position.set(0, 14.2, 24); camera.lookAt(0, .225, 0); camera.updateProjectionMatrix();
+  // Match the exact seated board/dealer framing used by the Cabin scene.
+  camera.far = 2400; camera.fov = 62; camera.up.set(0, 1, 0);
+  camera.position.set(0, cam.y * cam.k, cam.z * cam.k); camera.lookAt(0, 1.6, -3); camera.updateProjectionMatrix();
   if (FIN.tune) { try { clearInterval(FIN.tune.timer); FIN.tune.out.gain.setTargetAtTime(0, actx.currentTime, .3); } catch (e) {} FIN.tune = null; }
   FIN.on = false; FIN.door = false; FIN.freeze = false; finDoor.visible = false; stage.classList.remove("frz"); endSeq = false; lightsOut = false; endAnim = null;
   resetStage(); dealer3.position.set(0, -4.4, -12.4); dealer3.scale.setScalar(1.58); dealer3.rotation.set(0,0,0); Object.assign(LINES, SHARK_LINES); SHARK.on = true; document.querySelector(".panel.dealer b").textContent = "THE SHARK"; $("say").textContent = "";
