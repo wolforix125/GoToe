@@ -1653,7 +1653,7 @@ async function doPainting() {   // the last painting in the hallway (nearest the
   if (!Ring.on) { narr("the eyes in the frame follow you. your hands are empty."); return; }
   if (Key.on) { narr("the glass is only glass now. it already gave you what it had."); return; }
   ST.busy = true; clearInterval(narrT); $("story").style.opacity = 0;
-  const gate = Online.isFirst();
+  const gate = window.__GOTOE_SEQUENCE_TEST ? Promise.resolve(true) : Online.isFirst();
   await walk(-1.5, -11, Math.PI / 2, 0, .6);
   narr("the ring grows warm.", 1400); await hwt(900);
   if (!(await gate)) { narr("your reflection does not move. only the first may pass.", 2800); ST.busy = false; return; }
@@ -2853,11 +2853,12 @@ function secondGiant(){
 }
 function secondStartGame(){const e=secondOverlay();e.style.display='none';SECOND.phase='giant-game';FIN.freeze=false;SHARK.on=false;if(SHARK.rig)SHARK.rig.visible=false;if(SHARK.isl)SHARK.isl.visible=false;if(SECOND.giant)SECOND.giant.visible=true;dealer3.visible=false;scene.background=new THREE.Color(0x03030a);scene.fog=new THREE.Fog(0x03030a,35,110);document.querySelector('.panel.dealer b').textContent='THE SUN ANGEL';say('The heavens are watching. Your move.');stones.forEach(m=>{if(m)m.scale.setScalar(2.5);});}
 async function sharkWin(){if(SECOND.phase!=='idle')return;try{say('...the tide is going out.');await wait(1300);stage.classList.add('shake');thud(true);await wait(550);secondSunCrack();await wait(1800);secondSharkVanish();await wait(1600);secondEscape();try{staticCrash(500,.3);}catch(e){}await wait(2200);secondGiant();await wait(3200);secondStartGame();}catch(e){console.error('Sun Angel progression failed:',e);}}
-// Single developer preview: starts at the shark encounter and runs the complete ending through the Sun Angel reveal and board.
+// Developer preview: skip Cabin gameplay, but play its Key ending and full forest walk.
+// The Shark board is left playable; its genuine win triggers the existing Sun Angel sequence.
 window.GOTOE_TEST = Object.freeze({
-  async fullEnding() {
-    if (window.__GOTOE_ENDING_RUNNING) return "The ending sequence is already running.";
-    window.__GOTOE_ENDING_RUNNING = true;
+  async startAfterCabin() {
+    if (window.__GOTOE_AFTER_CABIN_RUNNING) return "The post-Cabin sequence is already running.";
+    window.__GOTOE_AFTER_CABIN_RUNNING = true;
     const waitFor = async (predicate, timeout = 30000) => {
       const started = performance.now();
       while (!predicate()) {
@@ -2867,29 +2868,19 @@ window.GOTOE_TEST = Object.freeze({
     };
     try {
       await waitFor(() => ST.ready && renderer && scene && camera);
-      // Begin after the cabin: show the shark island intro, then trigger its normal win handler.
-      SECOND.phase = "idle";
-      if (SECOND.giant) SECOND.giant.visible = false;
-      if (SECOND.overlay) SECOND.overlay.style.display = "none";
-      await islandEnter($("blackout"));
-      await waitFor(() => IS.u >= 1 && !handBusy, 20000);
-      await wait(900);
-      const winner = botSide ? 3 - botSide : 1;
-      Game.state.over = {
-        winner,
-        a1: winner === 1 ? 100 : 0, a2: winner === 2 ? 100 : 0,
-        c1: 0, c2: 0, o1: 0, o2: 0, p1: 0, p2: 0, dead1: 0, dead2: 0
-      };
-      endSeq = false;
-      lightsOut = false;
-      onEnd(Game.state); // Uses the real shark-win ending path; SHARK.on prevents leaderboard submission.
-      await waitFor(() => SECOND.phase === "giant-game", 25000);
-      return "Complete: shark encounter, sun cracking, shark disappearance, simulation breach, Sun Angel reveal, and Sun Angel board. No leaderboard submission.";
+      // Run the real Key finale and open its exit. finOpen() runs outsideRun(),
+      // which contains the complete forest walk, approach, and island entrance.
+      await finale();
+      await waitFor(() => FIN.door && finDoor.visible, 10000);
+      await finOpen();
+      // Let the Shark's entrance animation finish before handing control to the player.
+      await waitFor(() => SHARK.on && IS.u >= 1 && !handBusy, 25000);
+      return "Ready: Cabin gameplay skipped; Key ending, exit, forest walk, and Shark reveal completed. Play the Shark board normally. A genuine Shark victory continues to the Sun Angel sequence. No leaderboard entry is made.";
     } catch (e) {
-      console.error("GoToe full ending preview stopped:", e);
-      return "The ending preview stopped. Check the browser console for the error.";
+      console.error("GoToe post-Cabin preview stopped:", e);
+      return "The sequence stopped. Check the browser console for the error.";
     } finally {
-      window.__GOTOE_ENDING_RUNNING = false;
+      window.__GOTOE_AFTER_CABIN_RUNNING = false;
     }
   }
 });
@@ -3090,6 +3081,11 @@ async function typeIn(s) { const el = $("introT"); el.textContent = ""; for (let
 async function signWaiver() {   // type your name on the line, press Enter or SIGN; the seal burns in
   const wv = $("waiver"), inp = $("sigName"), btn = $("signBtn"); wv.style.display = "block"; inp.disabled = false; btn.style.display = ""; $("seal").style.display = "none"; $("wvMenu").style.display = "";
   const acct = Online.state.profile && Online.state.profile.username;
+  if (window.__GOTOE_SEQUENCE_TEST) {
+    const testName = String(playerName || acct || "SCENE TEST").slice(0, 14);
+    inp.value = testName; inp.disabled = true; btn.style.display = "none"; $("wvMenu").style.display = "none"; $("seal").style.display = "block";
+    playerName = testName; thud(true); await wait(1100); wv.style.display = "none"; return;
+  }
   if (playerName || acct) inp.value = playerName || String(acct).slice(0, 14); setTimeout(() => inp.focus(), 50);
   const name = await new Promise(res => {
     const go = () => { const v = inp.value.replace(/\s+/g, " ").trim().slice(0, 14); if (!v) { inp.classList.add("bad"); inp.focus(); return; } res(v); };
