@@ -1632,7 +1632,7 @@ async function doPainting() {   // the last painting in the hallway (nearest the
   const gate = Online.isFirst();
   await walk(-1.5, -11, Math.PI / 2, 0, .6);
   narr("the ring grows warm.", 1400); await hwt(900);
-  if (!(await gate)) { narr("your reflection does not move. only the first may pass.", 2800); ST.busy = false; return; }
+  if (!(await gate)) { narr("your reflection does not move. only the top three may pass.", 2800); ST.busy = false; return; }
   camera.updateMatrixWorld(true); const v = new THREE.Vector3(HX - 2.82, .3, -11).project(camera);
   whoosh(); await ripple(1500, false, (v.x + 1) / 2 * stage.clientWidth, (1 - v.y) / 2 * stage.clientHeight);
   await enterSecret();
@@ -2108,11 +2108,27 @@ const Online = (() => {
     S.sb.auth.onAuthStateChange((event, session) => setTimeout(() => onAuth(event, session), 0));   // never await supabase calls inside this callback
     renderAll(); loadBoard();
   }
-  async function isFirst() {   // the secret room only opens for whoever is #1 on a leaderboard (global when online, this device when offline)
+  async function isFirst() {   // the secret room opens for anyone ranked in the top 3 on either leaderboard
     if (S.mode === "loading") await new Promise(r => setTimeout(r, 1500));
-    if (S.mode === "off" || !S.sb) { const nm = String(playerName || LS.get("goToeLastName") || "").toLowerCase(); return !!nm && [3, 4].some(m => { const r = lbLoad(m).sort((a, b) => b.w - a.w || b.margin - a.margin || a.l - b.l)[0]; return !!r && r.name.toLowerCase() === nm; }); }
+    if (S.mode === "off" || !S.sb) {
+      const nm = String(playerName || LS.get("goToeLastName") || "").toLowerCase();
+      return !!nm && [3, 4].some(m => {
+        const top3 = lbLoad(m)
+          .sort((a, b) => b.w - a.w || b.margin - a.margin || a.l - b.l)
+          .slice(0, 3);
+        return top3.some(r => String(r.name || "").toLowerCase() === nm);
+      });
+    }
     if (!S.user) return false;
-    try { for (const m of [3, 4]) { const { data, error } = await S.sb.rpc("get_leaderboard_gotoe", { p_size: m, p_limit: 1 }); if (error) throw error; if ((data || []).some(r => r.is_me && Number(r.rank) === 1)) return true; } } catch (e) {}
+    try {
+      for (const m of [3, 4]) {
+        const { data, error } = await S.sb.rpc("get_leaderboard_gotoe", { p_size: m, p_limit: 3 });
+        if (error) throw error;
+        if ((data || []).some(r => r.is_me && Number(r.rank) <= 3)) return true;
+      }
+    } catch (e) {
+      console.error("Secret room leaderboard check failed:", e);
+    }
     return false;
   }
   async function resetGlobal() {   // delete this player's recorded games on the server (reset-progress edge function): their global leaderboard rows vanish
