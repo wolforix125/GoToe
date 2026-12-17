@@ -2772,31 +2772,75 @@ function secondOverlay(){
  if(SECOND.overlay) return SECOND.overlay;
  const el=document.createElement('div'); el.id='secondEnding';
  el.style.cssText='position:absolute;inset:0;z-index:30;display:none;overflow:hidden;background:#020208;color:#eee;font:12px/1.9 monospace;letter-spacing:.18em;text-align:center';
- el.innerHTML='<div class="stars"></div><div class="sun"><svg viewBox="0 0 300 300" width="min(62vw,430px)"><circle cx="150" cy="150" r="105" fill="#d9b88c"/><g stroke="#080810" stroke-width="6" fill="none"><path d="M150 45L140 98 164 130 145 160 160 190 150 255M140 98L110 120 126 146 88 174M164 130L207 104 190 146 226 170M145 160L112 192 128 224"/></g></svg></div><div class="caption"></div>';
- const css=document.createElement('style'); css.textContent='#secondEnding .stars{position:absolute;inset:0;background-image:radial-gradient(white 1px,transparent 1.5px),radial-gradient(#9ca8d8 1px,transparent 1.5px);background-size:43px 43px,71px 71px;opacity:.7}#secondEnding .sun{position:absolute;left:50%;top:43%;transform:translate(-50%,-50%);transition:transform 2s,opacity 2s;filter:drop-shadow(0 0 35px #dca76a)}#secondEnding.cracking .sun{transform:translate(-50%,-50%) scale(1.16) rotate(7deg)}#secondEnding .caption{position:absolute;left:8%;right:8%;bottom:12%;white-space:pre-line;text-shadow:0 0 12px #fff}#secondEnding.escape{animation:secondGlitch .13s steps(2) infinite;background:repeating-linear-gradient(0deg,#05050a 0 3px,#171723 4px 5px)}@keyframes secondGlitch{25%{transform:translate(4px,-2px)}50%{transform:translate(-3px,2px)}}';
+ el.style.pointerEvents='none';
+ el.innerHTML='<div class="stars"></div><div class="sun"><svg viewBox="0 0 300 300" width="min(48vw,340px)"><defs><radialGradient id="sunGlow"><stop offset="0" stop-color="#fff0c9"/><stop offset=".68" stop-color="#d9b88c"/><stop offset="1" stop-color="#8e604b"/></radialGradient></defs><circle cx="150" cy="150" r="105" fill="url(#sunGlow)"/><g class="sunCracks" stroke="#17131a" stroke-width="5" stroke-linecap="round" stroke-linejoin="round" fill="none"><path d="M150 45L145 88 158 111 145 139 163 163 151 190 159 222 150 255M145 88L112 105 121 132 94 151 75 178M158 111L190 91 181 121 211 140 229 166M145 139L116 164 128 191 105 218M163 163L194 177 181 204 205 228"/></g></svg></div><div class="caption"></div>';
+ const css=document.createElement('style'); css.textContent='#secondEnding{background:transparent!important}#secondEnding .stars{position:absolute;inset:0;background-image:radial-gradient(white 1px,transparent 1.5px),radial-gradient(#9ca8d8 1px,transparent 1.5px);background-size:43px 43px,71px 71px;opacity:.16}#secondEnding .sun{position:absolute;left:50%;top:17%;transform:translate(-50%,-50%) scale(.78);opacity:0;transition:transform 2.4s cubic-bezier(.2,.8,.2,1),opacity 1.2s;filter:drop-shadow(0 0 24px #dca76a);width:min(48vw,340px)}#secondEnding.cracking .sun{opacity:1;transform:translate(-50%,-50%) scale(1.18) rotate(5deg)}#secondEnding .sunCracks{stroke-dasharray:520;stroke-dashoffset:520}#secondEnding.cracking .sunCracks{animation:sunSplit 1.8s ease-out forwards}#secondEnding .caption{position:absolute;left:8%;right:8%;bottom:12%;white-space:pre-line;text-shadow:0 0 12px #fff}#secondEnding.escape{background:repeating-linear-gradient(0deg,rgba(5,5,10,.65) 0 3px,rgba(23,23,35,.65) 4px 5px)!important;animation:secondGlitch .13s steps(2) infinite}#secondEnding.escape .stars{opacity:.55}@keyframes sunSplit{to{stroke-dashoffset:0}}@keyframes secondGlitch{25%{transform:translate(4px,-2px)}50%{transform:translate(-3px,2px)}}';
  document.head.appendChild(css); stage.appendChild(el); SECOND.overlay=el; return el;
 }
 function secondShow(message,cls=''){const e=secondOverlay();e.style.display='block';e.className=cls;e.querySelector('.caption').textContent=message;return e;}
 function secondSunCrack(){SECOND.phase='sun-crack';const e=secondShow('THE SKY IS NOT REAL.');e.classList.add('cracking');}
-function secondSharkVanish(){SECOND.phase='shark-vanish';if(SHARK.rig)SHARK.rig.visible=false;if(SHARK.isl)SHARK.isl.visible=false;dealer3.visible=false;const e=secondShow('LOOK UP.');e.querySelector('.sun').style.opacity='0';}
+function secondSharkVanish(){SECOND.phase='shark-vanish';if(SHARK.rig)SHARK.rig.visible=false;if(SHARK.isl)SHARK.isl.visible=false;dealer3.visible=false;const e=secondShow('LOOK UP.');e.classList.add('cracking');}
 function secondEscape(){SECOND.phase='simulation-escape';const e=secondShow('SIGNAL LOST\nWORLD BOUNDARY BREACHED\nRENDERING OUTSIDE ENVIRONMENT…','escape');e.querySelector('.sun').style.display='none';}
 function secondGiant(){
  SECOND.phase='giant-reveal';const e=secondShow('YOU WERE NEVER PLAYING THE FINAL GAME.\n\nTHE SECOND PLAYER HAS ARRIVED.');e.querySelector('.sun').style.display='none';
- if(!SECOND.giant){const g=new THREE.Group(),dark=new THREE.MeshStandardMaterial({color:0x090a10,roughness:1}),ivory=new THREE.MeshStandardMaterial({color:0xe9e8df,roughness:.45});
- const robe=new THREE.Mesh(new THREE.ConeGeometry(5.8,19,8),dark);robe.position.y=8.5;g.add(robe);
- const head=new THREE.Mesh(new THREE.SphereGeometry(3.2,24,16),dark);head.position.y=20;g.add(head);
- const mask=new THREE.Mesh(new THREE.SphereGeometry(2.55,24,16),ivory);mask.scale.set(1,.83,.42);mask.position.set(0,20.1,2.55);g.add(mask);
- const eyeMat=new THREE.MeshBasicMaterial({color:0x05050a});[-.92,.92].forEach(x=>{const eye=new THREE.Mesh(new THREE.SphereGeometry(.34,12,8),eyeMat);eye.position.set(x,20.35,2.92);g.add(eye);});
- const table=new THREE.Mesh(new THREE.BoxGeometry(20,.65,14),new THREE.MeshStandardMaterial({color:0x30251d}));table.position.set(0,3,-2);g.add(table);
- const lineMat=new THREE.LineBasicMaterial({color:0xc2a77e});for(let i=0;i<9;i++){let x=-8+i*2,z=-7+i*1.25;g.add(new THREE.Line(new THREE.BufferGeometry().setFromPoints([new THREE.Vector3(x,3.34,-7),new THREE.Vector3(x,3.34,3)]),lineMat));g.add(new THREE.Line(new THREE.BufferGeometry().setFromPoints([new THREE.Vector3(-8,3.34,z),new THREE.Vector3(8,3.34,z)]),lineMat));}
- for(let i=0;i<7;i++){const m=new THREE.Mesh(new THREE.SphereGeometry(.78,18,12),new THREE.MeshStandardMaterial({color:i%2?0xe8e4d8:0x08090c,roughness:.28}));m.scale.y=.42;m.position.set(-6+(i%4)*3,3.9,-5+Math.floor(i/4)*3);g.add(m);}
- g.position.set(0,-7,-24);scene.add(g);SECOND.giant=g;}
- SECOND.giant.visible=true;FIN.freeze=true;camera.position.set(0,15,19);camera.lookAt(0,5,-24);renderer.render(scene,camera);
+ if(!SECOND.giant){
+  const g=new THREE.Group();
+  const cloth=new THREE.MeshStandardMaterial({color:0x08090e,roughness:.96,metalness:.04});
+  const cloth2=new THREE.MeshStandardMaterial({color:0x171820,roughness:.88});
+  const ivory=new THREE.MeshStandardMaterial({color:0xe9e5d8,roughness:.34,metalness:.04});
+  const dark=new THREE.MeshStandardMaterial({color:0x08090b,roughness:.55});
+  const brass=new THREE.MeshStandardMaterial({color:0x786044,roughness:.42,metalness:.55});
+  const add=(geo,mat,pos,scale,rot)=>{const m=new THREE.Mesh(geo,mat);m.position.set(...pos);if(scale)m.scale.set(...scale);if(rot)m.rotation.set(...rot);g.add(m);return m;};
+  const link=(a,b,r1,r2,mat)=>{const A=new THREE.Vector3(...a),B=new THREE.Vector3(...b),d=new THREE.Vector3().subVectors(B,A);const m=new THREE.Mesh(new THREE.CylinderGeometry(r2,r1,d.length(),12,1),mat);m.position.copy(A).add(B).multiplyScalar(.5);m.quaternion.setFromUnitVectors(new THREE.Vector3(0,1,0),d.normalize());g.add(m);return m;};
+  // A layered, tapering ceremonial coat rather than a single cone-shaped body.
+  add(new THREE.CylinderGeometry(1.25,3.8,13,12,1),cloth,[0,9.1,0],[1,1,1],[0,0,0]);
+  add(new THREE.ConeGeometry(5.1,8.5,12,1),cloth2,[0,12.3,0],[1,.72,.72],[0,0,0]);
+  add(new THREE.BoxGeometry(7.7,1.15,2.1),cloth, [0,15.2,0],[1,1,1],[0,0,0]);
+  // Neck and a narrow, unnervingly tall head.
+  add(new THREE.CylinderGeometry(.72,.9,2.2,12),dark,[0,16.3,.05]);
+  add(new THREE.SphereGeometry(1.75,24,18),cloth,[0,18.3,0],[.82,1.2,.72]);
+  // The porcelain face is a sculpted, elongated mask with a sharp lower point.
+  add(new THREE.SphereGeometry(1.48,32,24),ivory,[0,18.45,.95],[.82,1.08,.32]);
+  add(new THREE.ConeGeometry(.48,1.45,4),ivory,[0,17.05,1.08],[1,1, .48],[Math.PI,0,Math.PI/4]);
+  // Deep, narrow eye cavities and a hairline fracture down the mask.
+  add(new THREE.BoxGeometry(.52,.12,.08),dark,[-.62,18.72,1.26],[1,1,1],[0,0,-.12]);
+  add(new THREE.BoxGeometry(.52,.12,.08),dark,[.62,18.72,1.26],[1,1,1],[0,0,.12]);
+  const crackMat=new THREE.LineBasicMaterial({color:0x6f6258});
+  const crackPts=[[0,19.5,1.285],[-.08,19.12,1.29],[.04,18.86,1.29],[-.06,18.56,1.29],[.08,18.28,1.27],[0,17.72,1.2]].map(p=>new THREE.Vector3(...p));
+  g.add(new THREE.Line(new THREE.BufferGeometry().setFromPoints(crackPts),crackMat));
+  // A thin broken halo/crown behind the head.
+  const halo=new THREE.Mesh(new THREE.TorusGeometry(2.15,.075,8,48),brass);halo.position.set(0,19.15,-.35);halo.rotation.x=.22;g.add(halo);
+  for(let i=0;i<5;i++){const a=-1.05+i*.52;const tip=add(new THREE.ConeGeometry(.16,1.25,5),brass,[Math.sin(a)*2.12,20.2,Math.cos(a)*.35-.35],[1,1,1],[0,0,-a*.18]);}
+  // Long arms descend to the board; the hands are deliberately oversized and still.
+  link([-3.45,15.1,0],[-4.25,11.4,.8],1.05,.78,cloth2);
+  link([-4.25,11.4,.8],[-4.75,7.2,2.4],.78,.52,cloth);
+  link([3.45,15.1,0],[4.25,11.4,.8],1.05,.78,cloth2);
+  link([4.25,11.4,.8],[4.75,7.2,2.4],.78,.52,cloth);
+  add(new THREE.SphereGeometry(.92,18,14),cloth2,[-4.75,6.85,2.65],[1.05,.48,1.25]);
+  add(new THREE.SphereGeometry(.92,18,14),cloth2,[4.75,6.85,2.65],[1.05,.48,1.25]);
+  for(let side of [-1,1]) for(let j=0;j<4;j++){
+   const x=side*4.75+(j-1.5)*.34;
+   link([side*4.75,6.8,3.05],[x,5.25,3.65],.19,.11,cloth2);
+  }
+  // The board is a real focal point, framed by a heavy dark table and brass edge.
+  add(new THREE.BoxGeometry(21,.72,15),new THREE.MeshStandardMaterial({color:0x171411,roughness:.7}),[0,3.1,-1.7]);
+  add(new THREE.BoxGeometry(21.3,.16,15.3),brass,[0,3.52,-1.7]);
+  const lineMat=new THREE.LineBasicMaterial({color:0x9b8060,transparent:true,opacity:.8});
+  for(let i=0;i<9;i++){const x=-8+i*2,z=-7+i*1.25;g.add(new THREE.Line(new THREE.BufferGeometry().setFromPoints([new THREE.Vector3(x,3.62,-8.7),new THREE.Vector3(x,3.62,5.3)]),lineMat));g.add(new THREE.Line(new THREE.BufferGeometry().setFromPoints([new THREE.Vector3(-10,3.62,z-1.7),new THREE.Vector3(10,3.62,z-1.7)]),lineMat));}
+  for(let i=0;i<7;i++){const stone=add(new THREE.SphereGeometry(.72,20,14),new THREE.MeshStandardMaterial({color:i%2?0xe8e4d8:0x08090c,roughness:.24,metalness:.08}),[-6+(i%4)*3,4.05,-5+Math.floor(i/4)*3],[1,.42,1]);}
+  // Small shoulder plates and hanging strips break up the silhouette.
+  for(const side of [-1,1]){
+   add(new THREE.SphereGeometry(1.35,16,12),cloth2,[side*3.25,14.8,-.05],[1.25,.62,1.05],[0,0,side*.18]);
+   add(new THREE.BoxGeometry(.42,6.8,.24),cloth2,[side*2.35,9.4,.85],[1,1,1],[0,0,side*.12]);
+  }
+  g.position.set(0,-7,-24);scene.add(g);SECOND.giant=g;
+ }
+ SECOND.giant.visible=true;FIN.freeze=true;camera.position.set(0,14.5,18);camera.lookAt(0,5,-24);renderer.render(scene,camera);
 }
 function secondStartGame(){const e=secondOverlay();e.style.display='none';SECOND.phase='giant-game';FIN.freeze=false;SHARK.on=false;if(SHARK.rig)SHARK.rig.visible=false;if(SHARK.isl)SHARK.isl.visible=false;if(SECOND.giant)SECOND.giant.visible=true;dealer3.visible=false;scene.background=new THREE.Color(0x03030a);scene.fog=new THREE.Fog(0x03030a,35,110);document.querySelector('.panel.dealer b').textContent='THE MASKED GIANT';say('A larger board. A larger opponent. Your move.');stones.forEach(m=>{if(m)m.scale.setScalar(2.5);});}
 async function sharkWin(){if(SECOND.phase!=='idle')return;say('...the tide is going out.');await wait(1300);stage.classList.add('shake');thud(true);await wait(550);secondSunCrack();await wait(1800);secondSharkVanish();await wait(1600);secondEscape();try{staticCrash(500,.3);}catch(e){}await wait(2200);secondGiant();}
 // Inspect-element console commands. Each command previews one beat; run the next command to continue.
-window.GOTOE_TEST=Object.assign(window.GOTOE_TEST||{}, {sunCrack:secondSunCrack,sharkVanish:secondSharkVanish,simulationEscape:secondEscape,giantReveal:secondGiant,giantGame:secondStartGame,fullSecondEnding:sharkWin});
+window.GOTOE_TEST=Object.assign(window.GOTOE_TEST||{}, {sunCrack:secondSunCrack,sharkVanish:secondSharkVanish,simulationEscape:secondEscape,giantReveal:secondGiant,giantGame:secondStartGame,fullSecondEnding:sharkWin,instantWin:()=>{const winner=botSide?3-botSide:1;const score={winner,a1:winner===1?100:0,a2:winner===2?100:0,c1:0,c2:0,o1:0,o2:0,p1:0,p2:0,dead1:0,dead2:0};Game.state.over=score;endSeq=true;showOver(Game.state,'win');return 'Win screen triggered locally. No leaderboard submission.';}});
 
 
 $("getUp").onclick = async () => {   // a full restart: fade out, then reload the page so you start again in the hallway and wake up on the floor
