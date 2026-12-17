@@ -1571,15 +1571,17 @@ requestAnimationFrame(frame3d);
    -> only if you are #1 on a leaderboard the glass ripples and lets you through -> three face-down cards: RESET / KEY / BLANK, shuffled each visit.
    Saved in localStorage: goToeRing, goToeKey. window.GOTOE_HAS_KEY() tells later puzzles whether the key was found. */
 const LS = { get: k => { try { return localStorage.getItem(k); } catch (e) { return null; } }, set: (k, v) => { try { localStorage.setItem(k, v); } catch (e) {} }, del: k => { try { localStorage.removeItem(k); } catch (e) {} } };
-const Ring = { on: LS.get("goToeRing") === "1", t0: 0 }, Key = { on: LS.get("goToeKey") === "1" };
+const Ring = { on: LS.get("goToeRingWon") === "1", t0: 0 }, Key = { on: LS.get("goToeKey") === "1" };   // the ring only survives the reload that follows a WIN (a one-shot token); any refresh, loss or draw loses it
+LS.del("goToeRingWon"); LS.del("goToeRing");
 window.GOTOE_HAS_KEY = () => Key.on;
 function refreshInv() { $("inv").innerHTML = (Ring.on ? "<span>RING</span>" : "") + (Key.on ? "<span>KEY</span>" : ""); }
 refreshInv();
 function loseRing() {   // losing to the dealer while wearing the ring takes it from you (it is back on the table next round)
-  Ring.on = false; LS.del("goToeRing"); refreshInv();
+  Ring.on = false; refreshInv();
 }
+function resetAll() { resetProgress(); return Online.resetGlobal(); }   // this device AND the global leaderboard (your own row only)
 function resetProgress() {   // the RESET card: this device's leaderboard rows, the ring and the key. (The global leaderboard lives on the server and is not touched.)
-  [3, 4].forEach(m => { try { localStorage.removeItem(lbKey(m)); } catch (e) {} }); ["goToeRing", "goToeKey", "goToeLastName"].forEach(LS.del); Ring.on = false; Key.on = false; refreshInv();
+  [3, 4].forEach(m => { try { localStorage.removeItem(lbKey(m)); } catch (e) {} }); ["goToeRing", "goToeRingWon", "goToeKey", "goToeLastName"].forEach(LS.del); Ring.on = false; Key.on = false; refreshInv();
 }
 const ringObj = new THREE.Group(); ringObj.position.set(-6.3, .14, 6.3);
 const ringBand = new THREE.Mesh(new THREE.TorusGeometry(.34, .085, 10, 28), std({ color: 0xd4a93c, roughness: .25, metalness: .9, emissive: 0x553300, emissiveIntensity: .5 })); ringBand.rotation.x = Math.PI / 2;
@@ -1596,7 +1598,7 @@ ringObj.add(ringBand, ringGem, ringHit); ringObj.visible = !Ring.on; scene.add(r
 function ringTake() {   // called after aim(): did this click land on the ring?
   if (Ring.on || !ringObj.visible || Game.state.over || introStart === null || performance.now() - introStart < WALK_AT + WALK_MS) return false;
   if (!ray.intersectObject(ringObj, true).length) return false;
-  Ring.on = true; LS.set("goToeRing", "1"); ringObj.userData.p0 = ringObj.position.clone(); Ring.t0 = performance.now() || 1; click(true); thud(false); refreshInv(); say("The ring fits. It was always going to.");
+  Ring.on = true; ringObj.userData.p0 = ringObj.position.clone(); Ring.t0 = performance.now() || 1; click(true); thud(false); refreshInv(); say("The ring fits. It was always going to.");
   return true;
 }
 let ringCur = false;
@@ -1729,11 +1731,11 @@ function keyRise(g) {   // the card shrinks away and a gold key grows out of it,
 }
 async function pickCard(g) {
   secBusy = true; secPicked = true; secHover = null; $("story").style.opacity = 0; click(true); g.userData.f0 = performance.now(); await wait(1100); thud(true);
-  const k = g.userData.kind;
+  const k = g.userData.kind; let rp = null;
   if (k === "blank") narr("nothing. it was never going to be anything.", 2400);
-  else if (k === "reset") { secL.color.setHex(0xff3030); resetProgress(); narr("everything you earned is gone.", 2400); }
+  else if (k === "reset") { secL.color.setHex(0xff3030); rp = resetAll(); narr("everything you earned is gone.", 2400); }
   else { await keyRise(g); Key.on = true; LS.set("goToeKey", "1"); refreshInv(); narr("the card becomes a key. keep it.", 2600); }
-  await wait(3300); secExit();
+  await Promise.all([wait(3300), rp]); secExit();
 }
 async function secExit() { secBusy = true; $("blackout").classList.add("on"); await wait(1500); location.reload(); }   // back to the hallway, like every other ending
 
@@ -2113,7 +2115,12 @@ const Online = (() => {
     try { for (const m of [3, 4]) { const { data, error } = await S.sb.rpc("get_leaderboard_gotoe", { p_size: m, p_limit: 1 }); if (error) throw error; if ((data || []).some(r => r.is_me && Number(r.rank) === 1)) return true; } } catch (e) {}
     return false;
   }
-  return { init, gameOver, renderOver, isFirst, state: S };
+  async function resetGlobal() {   // delete this player's recorded games on the server (reset-progress edge function): their global leaderboard rows vanish
+    setPending(null);
+    if (S.mode !== "in" || !S.sb) return false;
+    try { const { error } = await S.sb.functions.invoke("reset-progress"); if (error) throw error; await loadBoard(); renderAll(); return true; } catch (e) { return false; }
+  }
+  return { init, gameOver, renderOver, isFirst, resetGlobal, state: S };
 })();
 
 
@@ -2127,8 +2134,12 @@ function resetStage() {   // everything the ending changed, back to the start of
 }
 function onEnd(s) {
   if (!s.over) { if (endSeq) resetStage(); return; }
-  if (endSeq) return; endSeq = true; lightsOut = true; lbRecord(s); Online.gameOver(s);
+  if (endSeq) return; endSeq = true; lightsOut = true;
   const w0 = s.over.winner, kind = !w0 ? "draw" : !botSide ? "win" : w0 === botSide ? "lose" : "win";
+  if (kind === "lose" && Key.on) resetAll();   // ONE CHANCE: losing while holding the key wipes everything, the global leaderboard row included, and this game is not recorded
+  else { lbRecord(s); Online.gameOver(s); }
+  if (kind === "win" && Ring.on && botSide) LS.set("goToeRingWon", "1");   // only a win carries the ring through the reload
+  if (kind === "draw" && Ring.on) loseRing();
   if (kind === "lose") { if (Ring.on) loseRing(); loseSequence(s); return; }
   if (kind === "win" && botSide && Key.on) { finale(); return; }   // winning while you hold the key: the true ending
   stage.classList.add("shake"); setTimeout(() => stage.classList.remove("shake"), 650);
