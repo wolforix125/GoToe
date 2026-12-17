@@ -2529,9 +2529,9 @@ function sharkify() {
   hands.forEach(h => [h.G, h.upper, h.fore, h.elbow, h.shadow].forEach(o => { if (o) o.visible = false; }));
   eyeLight.visible = false;
   dealer3.scale.setScalar(1.58);
-  dealer3.position.set(0, -4.4, -12.4);
+  dealer3.position.set(0, -6.4, -12.4);
   dealer3.rotation.set(0, 0, 0);
-  const rig = SHARK.rig = new THREE.Group(); rig.scale.setScalar(2.5); dealer3.add(rig);
+  const rig = SHARK.rig = new THREE.Group(); rig.scale.setScalar(2.0); dealer3.add(rig);
   const torsoRig = SHARK.torso = new THREE.Group(); rig.add(torsoRig);
   // Fitted jacket: a tapered, softly faceted torso with curved shoulder caps.
   addMesh(torsoRig, new THREE.CylinderGeometry(.78, 1.02, 2.75, 12, 2), tuxMat, [0, 1.95, 0], [1, 1, .72]);
@@ -2549,8 +2549,8 @@ function sharkify() {
   // Pleats, gold studs, wing collar, bow tie and pocket square.
   for (let i=0;i<5;i++) addMesh(torsoRig,new THREE.BoxGeometry(.43,.025,.025),shirtMat,[0,3.05-i*.22,.79]);
   [2.72,2.38,2.04].forEach(y=>ellipsoid(torsoRig,gold,[0,y,.82],[.045,.045,.025],8));
-  addMesh(torsoRig,new THREE.BoxGeometry(.22,.16,.12),tuxMat,[0,3.48,.82]);
-  [-1,1].forEach(s=>addMesh(torsoRig,new THREE.TetrahedronGeometry(.24,0),tuxMat,[s*.22,3.48,.81],[1,.8,.55],[0,0,s*.55]));
+  addMesh(torsoRig,new THREE.BoxGeometry(.22,.18,.14),gold,[0,3.48,.84]);
+  [-1,1].forEach(s=>{ const wing=addMesh(torsoRig,new THREE.TetrahedronGeometry(.34,0),tuxMat,[s*.29,3.48,.82],[1.18,.92,.62],[0,0,s*.48]); wing.rotation.y=s*.08; });
   addMesh(torsoRig,new THREE.BoxGeometry(.23,.29,.06),shirtMat,[.68,2.95,.58],[1,1,.35],[0,0,-.22]);
   // Neck is continuous with the jacket and supports a separate head pivot.
   ellipsoid(torsoRig, underside, [0,3.65,0], [.48,.72,.48], 12);
@@ -2590,9 +2590,9 @@ function sharkify() {
   ellipsoid(jawPivot,underside,[0,-.05,.82],[.76,.25,1.23],16);
   ellipsoid(jawPivot,gum,[0,.105,.85],[.62,.035,1.0],14);
   // Upper and lower teeth follow the curved mouth line on both sides.
-  const toothGeo=new THREE.ConeGeometry(.095,.32,4);
-  for(let i=0;i<9;i++){
-    const z=.28+i*.19, w=.72*Math.sqrt(Math.max(.12,1-Math.pow((z-1.08)/1.48,2)));
+  const toothGeo=new THREE.ConeGeometry(.105,.43,4);
+  for(let i=0;i<11;i++){
+    const z=.22+i*.16, w=.72*Math.sqrt(Math.max(.12,1-Math.pow((z-1.08)/1.48,2)));
     [-1,1].forEach(s=>{
       addMesh(head,toothGeo,tooth,[s*w,-.37,z],[.78,1,.8],[Math.PI,0,s*.08]);
       addMesh(jawPivot,toothGeo,tooth,[s*w*.92,.17,z-.2],[.72,.82,.8],[0,0,-s*.06]);
@@ -2614,6 +2614,11 @@ function sharkify() {
   finShape.quadraticCurveTo(.12,1.02,.62,.05); finShape.lineTo(-.02,0);
   const dorsal=addMesh(torsoRig,new THREE.ExtrudeGeometry(finShape,{depth:.12,bevelEnabled:true,bevelSegments:1,steps:1,bevelSize:.035,bevelThickness:.035}),steel,[0,3.05,-.56],[1,1,1],[0,0,0]);
   dorsal.rotation.y=Math.PI/2;
+  // A forked caudal tail makes the silhouette read as a shark, not a person in a mask.
+  const tailPivot = SHARK.tail = new THREE.Group(); tailPivot.position.set(0,1.35,-.62); torsoRig.add(tailPivot);
+  addMesh(tailPivot,new THREE.CylinderGeometry(.28,.48,1.45,8),steel,[0,-.12,-.62],[.82,1,1],[Math.PI/2,0,0]);
+  const tailShape=new THREE.Shape(); tailShape.moveTo(0,0); tailShape.quadraticCurveTo(-.12,.7,-.72,1.45); tailShape.quadraticCurveTo(-.42,.55,0,.34); tailShape.quadraticCurveTo(.42,.55,.72,1.45); tailShape.quadraticCurveTo(.12,.7,0,0);
+  addMesh(tailPivot,new THREE.ExtrudeGeometry(tailShape,{depth:.16,bevelEnabled:true,bevelSegments:1,steps:1,bevelSize:.025,bevelThickness:.025}),steel,[0,0,-1.45]);
   // Pectoral fins are swept triangular low-poly blades.
   [-1,1].forEach(s=>{
     const fg=new THREE.Shape(); fg.moveTo(0,0); fg.quadraticCurveTo(s*.72,-.08,s*1.65,-.95);
@@ -2630,8 +2635,8 @@ function sharkify() {
     addMesh(shoulder,new THREE.CylinderGeometry(.29,.29,1.5,8),tuxMat,[s*.1,-.72,.12],[1,1,1],[0,0,-s*.12]);
     const fore=new THREE.Group(); fore.position.set(s*.1,-1.25,.16); shoulder.add(fore);
     addMesh(fore,new THREE.CylinderGeometry(.23,.23,1.4,8),tuxMat,[0,-.48,.08],[1,1,1],[0,0,-s*.08]);
-    ellipsoid(fore,underside,[0,-.98,.2],[.24,.16,.28],8);
-    for(let f=0;f<4;f++) addMesh(fore,new THREE.CylinderGeometry(.055,.055,.4,6),underside,[(f-1.5)*.105,-1.14,.36],[1,1,1],[.18,0,0]);
+    ellipsoid(fore,steelLight,[0,-.98,.2],[.29,.19,.32],8);
+    for(let f=0;f<5;f++){ const finger=addMesh(fore,new THREE.ConeGeometry(.065,.48,5),underside,[(f-2)*.115,-1.27,.42],[1,1,1],[Math.PI,0,(f-2)*.08]); finger.rotation.x=Math.PI; }
     SHARK.arms.push({shoulder,fore,side:s});
   });
   SHARK.base = { position: dealer3.position.clone(), scale: 1.58 };
@@ -2696,7 +2701,7 @@ async function islandEnter(bo) {
   camera.position.set(0, cam.y * cam.k, cam.z * cam.k); camera.lookAt(0, 1.6, -3); camera.updateProjectionMatrix();
   if (FIN.tune) { try { clearInterval(FIN.tune.timer); FIN.tune.out.gain.setTargetAtTime(0, actx.currentTime, .3); } catch (e) {} FIN.tune = null; }
   FIN.on = false; FIN.door = false; FIN.freeze = false; finDoor.visible = false; stage.classList.remove("frz"); endSeq = false; lightsOut = false; endAnim = null;
-  resetStage(); dealer3.position.set(0, -4.4, -12.4); dealer3.scale.setScalar(1.58); dealer3.rotation.set(0,0,0); Object.assign(LINES, SHARK_LINES); SHARK.on = true; document.querySelector(".panel.dealer b").textContent = "THE SHARK"; $("say").textContent = "";
+  resetStage(); dealer3.position.set(0, -6.4, -12.4); dealer3.scale.setScalar(1.58); dealer3.rotation.set(0,0,0); Object.assign(LINES, SHARK_LINES); SHARK.on = true; document.querySelector(".panel.dealer b").textContent = "THE SHARK"; $("say").textContent = "";
   $("inv").style.display = ""; applySize(3); handBusy = true; IS.t0 = performance.now(); IS.u = 0; phase = "room"; oceanStart(); $("netToast") && 0;
   bo.innerHTML = ""; bo.style.background = "#000"; bo.style.opacity = ""; await wait(120); bo.style.transition = "opacity 2.8s"; bo.classList.remove("on");
 }
@@ -2710,6 +2715,14 @@ async function islandEnter(bo) {
     SHARK.jaw.rotation.x = performance.now() < SAYUNTIL ? .16 + .12 * Math.abs(Math.sin(t * .021)) : .08 + .018 * Math.sin(t * .0017);
     if (SHARK.headPivot) SHARK.headPivot.rotation.x = -.025 + .018 * Math.sin(t * .0008);
     if (SHARK.rig) SHARK.rig.position.y = .018 * Math.sin(t * .0011);
+    // Slow, deliberate hand and tail movement keeps him alive without distracting from the board.
+    if (SHARK.arms) SHARK.arms.forEach(({shoulder,fore,side})=>{
+      shoulder.rotation.x = -.035 + .075 * Math.sin(t * .00125 + side * .7);
+      shoulder.rotation.z = side * (.035 + .025 * Math.sin(t * .0017 + side));
+      fore.rotation.x = .035 + .11 * Math.sin(t * .00145 + side * 1.2);
+      fore.rotation.z = -side * .035;
+    });
+    if (SHARK.tail) SHARK.tail.rotation.y = .13 * Math.sin(t * .0011);
   }
   const p = SHARK.water.geometry.attributes.position, b = SHARK.wbase, a = p.array; for (let i = 0; i < a.length; i += 3) { const x = b[i], z = b[i + 2], r = Math.hypot(x, z), k = sstep(44, 80, r);
     a[i + 1] = k * (Math.sin(x * .07 + t * .0012) * .26 + Math.cos(z * .055 + t * .0009) * .22 + Math.sin((x + z) * .12 + t * .002) * .08) + (1 - k) * Math.sin(r * .5 - t * .0015) * .05; }
