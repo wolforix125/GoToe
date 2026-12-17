@@ -1290,6 +1290,25 @@ function handFrame(t) {
   body.rotation.x = BITE.on ? BITE.lean : lean; dealer3.updateMatrixWorld(true);
   const SH = [1, -1].map(s => body.localToWorld(new THREE.Vector3(s * SHO.x, SHO.y, 0))), hs = HS();
   let leanT = DF.on ? REST_LEAN : REST_LEAN + Math.sin(t * .0006) * .015; heldStone.visible = false; heldStone.scale.set(SK, .45 * SK, SK);
+  if (SHARK.on && H.on && H.mode === "place" && SHARK.head && SHARK.headPivot) {
+    const e = t - H.t0, v = Game.state.turn, bowl = BOWL[v].clone(); bowl.y = stoneY();
+    const q = x => clamp01(x) * clamp01(x) * (3 - 2 * clamp01(x));
+    SHARK.headPivot.rotation.x = .04 + .15 * Math.sin(Math.PI * q(e / 2500));
+    SHARK.headPivot.rotation.y = (v === 1 ? -.075 : .075) * (e < 2400 ? 1 : 0);
+    SHARK.jaw.rotation.x = e < 820 ? .34 * q(e / 260) : e < 1080 ? .34 * (1-q((e-820)/260)) : e > 1850 && e < 2250 ? .28 * Math.sin(Math.PI*q((e-1850)/400)) : .07;
+    // Tiny eye shifts make him track the stone from the corners of his eyes.
+    SHARK.eyeBalls.forEach(o => { o.mesh.position.x = o.baseX - o.side * .025; o.mesh.position.z = o.baseZ + (e > 850 && e < 2250 ? .045 : 0); });
+    const mouth = SHARK.head.localToWorld(new THREE.Vector3(0, -.54, 1.28));
+    if (e >= 560 && e < 2180) {
+      heldStone.visible = true;
+      if (e < 920) heldStone.position.copy(bowl).lerp(mouth, q((e-560)/360));
+      else if (e < 2050) heldStone.position.copy(mouth).lerp(H.T, q((e-920)/1130)).add(new THREE.Vector3(0, Math.sin(Math.PI*q((e-920)/1130))*.45, 0));
+      else heldStone.position.copy(H.T);
+    }
+    if (e >= 2180 && !H.dropped) { H.dropped = true; ringT = t; ringAt.copy(H.T); if (Game.state === H.ref) H.onDrop(); }
+    if (e > 2850) { H.on = false; handBusy = false; if (H.done) { const d = H.done; H.done = null; d(); } scheduleBot(); }
+    return;
+  }
   hands.forEach((h, i) => {
     const S = SH[i];
     if (FIN.on && i === 0 && FIN.u > 0) { finHand(h, S, t, hs); return; }   // the ending: one hand reaches out to you
@@ -2187,10 +2206,10 @@ function loseSequence(s) {   // he reaches through the screen (see dfTick). Runs
    The run follows pathX(z); at z = ZC the ground ends in a cliff and the camera falls. The landing cuts to black and islandEnter() rebuilds the table scene as a tiny
    island in a sea, with THE SHARK (in a suit) sitting where the dealer sat. Test from the console: outsideRun($("blackout")) while in the room. */
 const OUT = { built: false, scene: null, T: 0, last: 0, mode: "", resolve: null, z: 0, v: 0, ph: 0, step: -1, fT: 0, pos: new THREE.Vector3(), vel: new THREE.Vector3(), pitch: 0, yawOff: 0, roll: 0, hit: false };
-const SHARK = { on: false, built: false, jaw: null, fin: null, wake: null, water: null, foam: null, wbase: null };
+const SHARK = { on: false, built: false, jaw: null, fin: null, wake: null, water: null, foam: null, wbase: null, eyeBalls: [] };
 const IS = { u: 1, t0: 0, dur: 10000 };
 let SAYUNTIL = 0;
-const ZC = 560, EYEO = 7.4;
+const ZC = 260, EYEO = 7.4;
 const sstep = (a, b, x) => { const t = clamp01((x - a) / (b - a)); return t * t * (3 - 2 * t); };
 const mulb = a => () => { a |= 0; a = a + 0x6D2B79F5 | 0; let t = Math.imul(a ^ a >>> 15, 1 | a); t = t + Math.imul(t ^ t >>> 7, 61 | t) ^ t; return ((t ^ t >>> 14) >>> 0) / 4294967296; };
 const _hh = (x, y) => { const n = Math.sin(x * 127.1 + y * 311.7) * 43758.5453; return n - Math.floor(n); };
@@ -2300,7 +2319,7 @@ function scatter(geo, pts, tint) {
   im.frustumCulled = false; im.instanceMatrix.needsUpdate = true; if (im.instanceColor) im.instanceColor.needsUpdate = true; return im;
 }
 function forestPoints() {
-  const rnd = mulb(20241217), out = { con: [], rain: [], conHi: [], rainHi: [], bush: [], rock: [], log: [] }, SP = LOWPOW ? 9.2 : 6.2;
+  const rnd = mulb(20241217), out = { con: [], rain: [], conHi: [], rainHi: [], bush: [], rock: [], log: [] }, SP = LOWPOW ? 5.8 : 4.0;
   const zones = [[-70, ZC + 12, 180, 1], [ZC + 12, ZC + 270, 180, 1], [-70, ZC + 12, 340, 1.9], [ZC + 12, ZC + 270, 340, 1.9]];   // the run, the lowland under the cliff, and (bigger, sparser) the slopes beyond
   zones.forEach(([z0, z1, hw, big], zi) => { const sp = SP * (big > 1 ? 2 : 1), hin = big > 1 ? 180 : 0; for (let z = z0; z < z1; z += sp) for (let x = -hw; x < hw; x += sp) {
     if (Math.abs(x) < hin) continue;
@@ -2312,7 +2331,7 @@ function forestPoints() {
     const r = rnd(), o = { x: px, y: y - .6, z: pz, r: rnd() * 6.28, tx: (rnd() - .5) * .07, tz: (rnd() - .5) * .07, w: .85 + rnd() * .35, c: .86 + rnd() * .14 };
     const run = pz > -2 && pz < ZC + 4;
     const hi = big === 1 && dd < (LOWPOW ? 24 : 46);
-    if (r < .46) { o.s = (.8 + rnd() * .7) * big; if (run && dd < 6 + 10.5 * o.s * o.w) continue; (hi ? out.conHi : out.con).push(o); } else if (r < .86) { o.s = (.8 + rnd() * .6) * big; if (run && dd < 6 + 12 * o.s * o.w) continue; (hi ? out.rainHi : out.rain).push(o); }
+    if (r < .46) { o.s = (.8 + rnd() * .7) * big; if (run && dd < .65 + 1.0 * o.s * o.w) continue; (hi ? out.conHi : out.con).push(o); } else if (r < .86) { o.s = (.8 + rnd() * .6) * big; if (run && dd < .65 + 1.0 * o.s * o.w) continue; (hi ? out.rainHi : out.rain).push(o); }
     else if (dd > 5 && big === 1) { o.s = .7 + rnd() * .8; o.tx = o.tz = 0; out.bush.push(o); }
     if (big === 1 && dd > 6 && rnd() < .07) out.rock.push({ x: px + (rnd() - .5) * 4, y: terrainH(px, pz) - .3, z: pz, r: rnd() * 6.28, tx: 0, tz: 0, w: 1, c: .9 + rnd() * .1, s: .6 + rnd() * 1.3 });
     if (big === 1 && dd > 6 && rnd() < .035) out.log.push({ x: px, y: terrainH(px, pz) - .2, z: pz, r: rnd() * 6.28, tx: 0, tz: 0, w: 1, c: .9 + rnd() * .1, s: .8 + rnd() * .8 });
@@ -2343,15 +2362,19 @@ function cabinOutside(scene) {   // the cabin seen from outside: 112 x 112 footp
 }
 function buildOut() {
   if (OUT.built) return; OUT.built = true;
-  const sc = OUT.scene = new THREE.Scene(), fogC = 0xc4d3e6; sc.background = new THREE.Color(fogC); sc.fog = new THREE.FogExp2(fogC, .0034);
-  sc.add(new THREE.HemisphereLight(0xe6efff, 0x8ea2c2, 1.05)); const sun = new THREE.DirectionalLight(0xfff1de, 1.0); sun.position.set(-220, 110, 130); sc.children[0].intensity = .78; sc.add(sun);
+  const sc = OUT.scene = new THREE.Scene(), fogC = 0x02040a; sc.background = new THREE.Color(fogC); sc.fog = new THREE.FogExp2(fogC, .0028);
+  sc.add(new THREE.HemisphereLight(0x26334d, 0x080b12, .42)); const sun = new THREE.DirectionalLight(0x8292b7, .28); sun.position.set(-220, 180, 130); sc.add(sun);
+  // A deep, star-filled sky; the forest silhouettes swallow the horizon.
+  { const starP = [], sr = mulb(77123); for (let i=0;i<5200;i++) { const a=sr()*Math.PI*2, y=18+sr()*260, r=900+sr()*700; starP.push(Math.cos(a)*r,y,Math.sin(a)*r); }
+    const sg = new THREE.BufferGeometry(); sg.setAttribute("position",new THREE.Float32BufferAttribute(starP,3));
+    sc.add(new THREE.Points(sg,new THREE.PointsMaterial({color:0xd9e4ff,size:1.35,transparent:true,opacity:.9,sizeAttenuation:false,fog:false}))); }
   sc.add(buildTerrain());
   const pts = forestPoints();
   // Use the exact same detailed snowy pine seen through the cabin window for every forest tree.
   // Remove near-duplicate placements so no tree is stacked on top of another; each retained trunk starts at the terrain.
   const candidates = pts.con.concat(pts.rain, pts.conHi, pts.rainHi).sort((a, b) => a.z - b.z || a.x - b.x);
   const allTrees = [];
-  const cellSize = 5.0, occupied = new Map();
+  const cellSize = 3.2, occupied = new Map();
   for (const o of candidates) {
     const cx = Math.floor(o.x / cellSize), cz = Math.floor(o.z / cellSize);
     let overlaps = false;
@@ -2366,7 +2389,7 @@ function buildOut() {
     if (!occupied.has(key)) occupied.set(key, []);
     occupied.get(key).push(o);
   }
-  if (allTrees.length) sc.add(scatter(pineGeo(11, LOWPOW ? 1 : 2), allTrees));
+  if (allTrees.length) sc.add(scatter(pineGeo(11, LOWPOW ? 1 : 2), allTrees.map(o => ({...o, s:o.s*3.4}))));
   sc.add(scatter(bushGeo(), pts.bush)); sc.add(scatter(rockGeo(), pts.rock)); sc.add(scatter(logGeo(), pts.log));
   OUT.cabin = cabinOutside(sc);
   // blizzard: flakes are fixed in the world and tiled round the camera, so speed turns them into streaks
@@ -2395,20 +2418,20 @@ function outBurst(freq, dur, vol, Q) {
 }
 const crunch = () => { outBurst(1500 + Math.random() * 900, .1, .16, 1.1); outBurst(260, .12, .1, .7); };
 const breathe = v => outBurst(850, .42, v, .7);
-/* ---- the camera: running, then falling ---- */
+/* ---- the camera: a slow, uneasy walk into the forest ---- */
 const _m = (v, n) => ((v % n) + n) % n;
 function outFrame(t) {
   const dt = OUT.last ? Math.min(.05, Math.max(.001, (t - OUT.last) / 1000)) : .016; OUT.last = t; OUT.T += dt; const T = OUT.T;
-  if (OUT.mode === "run") {
-    const v = OUT.v = (8 + 29 * sstep(0, 2.4, T)) * (1 + .16 * sstep(9, 13, T)); OUT.z += v * dt;
-    const z = OUT.z, x = pathX(z) + Math.sin(T * .6) * 1.2, ph = OUT.ph += v * dt * Math.PI / 6.4, k = Math.floor(ph / Math.PI);
+  if (OUT.mode === "walk") {
+    const v = OUT.v = 3.15 + .35 * sstep(0, 12, T); OUT.z += v * dt;
+    const z = OUT.z, x = pathX(z) + Math.sin(T * .22) * .28, ph = OUT.ph += v * dt * Math.PI / 3.8, k = Math.floor(ph / Math.PI);
     if (k > OUT.step) { OUT.step = k; crunch(); if (k % 2 === 0) breathe(.05 + .06 * sstep(0, 10, T)); }
-    const y = terrainH(x, z) + EYEO + Math.abs(Math.sin(ph)) * .26 * sstep(0, 1.6, T), dx = pathX(z + 4) - pathX(z), bk = sstep(2.4, 3.3, T) - sstep(5.0, 5.9, T);   // bk: the glance back at the cabin
+    const y = terrainH(x, z) + EYEO + Math.abs(Math.sin(ph)) * .045, dx = pathX(z + 4) - pathX(z), bk = sstep(3.0, 4.5, T) - sstep(6.5, 8.0, T);   // a slow, uneasy glance back at the cabin
     OUT.yaw = Math.atan2(-dx, -4); OUT.px = x; OUT.py = y; OUT.pz = z;
-    OUT.yawS = OUT.yawS === undefined ? OUT.yaw : OUT.yawS + (OUT.yaw - OUT.yawS) * (1 - Math.exp(-dt * 5)); const intro = 1 - sstep(0, 1.8, T);
-    camera.position.set(x, y, z); camera.rotation.set(-.1 - intro * .22 + Math.sin(ph * 2) * .004 + bk * .1, OUT.yawS + bk * Math.PI * .93, Math.sin(ph) * .01 + bk * .04, "YXZ");
-    camera.fov = 60 + 16 * sstep(1, 12, T); camera.updateProjectionMatrix(); outWind(.05 + .13 * sstep(0, 8, T), 420 + 500 * sstep(0, 10, T));
-    if (z >= ZC - 2) { OUT.mode = "fall"; OUT.fT = 0; OUT.pos.set(x, y, z); OUT.vel.set(dx / 4 * v, 10, v); OUT.pitch = -.1; OUT.yawOff = 0; OUT.roll = 0; outBurst(160, .4, .2, .6); OUT.scene.fog.density = .0019; }
+    OUT.yawS = OUT.yawS === undefined ? OUT.yaw : OUT.yawS + (OUT.yaw - OUT.yawS) * (1 - Math.exp(-dt * 5)); const intro = 1 - sstep(0, 2.5, T);
+    camera.position.set(x, y, z); camera.rotation.set(-.035 - intro * .08 + Math.sin(ph * 2) * .0015 + bk * .035, OUT.yawS + bk * .12, Math.sin(ph) * .003 + bk * .015, "YXZ");
+    camera.fov = 58 + 3 * sstep(8, 24, T); camera.updateProjectionMatrix(); outWind(.025 + .055 * sstep(0, 18, T), 180 + 100 * sstep(0, 18, T));
+    if (z >= ZC - 28) { OUT.mode = "land"; OUT.fT = 0; OUT.scene.fog.density = .006; const r = OUT.resolve; OUT.resolve = null; if (r) r(); }
   } else if (OUT.mode === "fall") {
     const d2 = dt * (OUT.fT < .8 ? .5 : 1), f = OUT.fT += d2; OUT.vel.y -= 46 * d2; OUT.vel.x *= 1 - .3 * d2; OUT.vel.z *= 1 - .22 * d2; OUT.pos.addScaledVector(OUT.vel, d2);
     const tp = f < 1.0 ? -.22 : f < 2.6 ? .85 : -1.45, ty = f > 1.0 && f < 2.6 ? Math.PI * .88 : 0, kp = 1 - Math.exp(-dt * 4), ky = 1 - Math.exp(-dt * 3);
@@ -2430,14 +2453,13 @@ async function outsideRun(bo) {
   buildOut();
   $("hud").style.display = "none"; $("viewBtn").style.display = "none"; $("inv").style.display = "none";
   camera.far = 2200; camera.fov = 66; camera.updateProjectionMatrix();
-  OUT.yawS = undefined; Object.assign(OUT, { T: 0, last: 0, mode: "run", z: -3, v: 0, ph: 0, step: -1, fT: 0, yaw: Math.PI });
-  OUT.scene.fog.density = .0034; phase = "out"; $("outFx").classList.add("on"); outAudioStart();
+  OUT.yawS = undefined; Object.assign(OUT, { T: 0, last: 0, mode: "walk", z: -3, v: 0, ph: 0, step: -1, fT: 0, yaw: Math.PI });
+  OUT.scene.fog.density = .0028; if (OUT.snow) OUT.snow.visible = false; if (OUT.smoke) OUT.smoke.visible = false; phase = "out"; $("outFx").classList.add("on"); outAudioStart();
   await wait(150); bo.style.transition = "opacity 2.4s"; bo.classList.remove("on");   // out of the white, into the snow
   await new Promise(r => { OUT.resolve = r; });
-  // impact: a white crack, then black and silence
-  stage.classList.add("shake"); setTimeout(() => stage.classList.remove("shake"), 650); thud(true); setTimeout(() => thud(true), 140);
-  bo.style.transition = "none"; bo.style.background = "#fff"; bo.classList.add("on"); void bo.offsetWidth; await wait(180);
-  bo.style.background = "#000"; $("outFx").classList.remove("on"); outStopAudio(); OUT.mode = "done";
+  // The walk disappears into the trees; no cliff jump or impact, only a slow fade.
+  bo.style.transition = "opacity 3.8s"; bo.classList.add("on"); bo.style.background = "#000";
+  $("outFx").classList.remove("on"); outStopAudio(); OUT.mode = "done"; await wait(3900);
   const line = txt => { bo.innerHTML = txt ? '<div id="fallTxt" style="position:absolute;inset:0;display:flex;align-items:center;justify-content:center;color:#d6deea;font-size:14px;letter-spacing:.22em;text-align:center;padding:24px;line-height:2.2;opacity:0;transition:opacity 1.3s">' + txt + '</div>' : ""; setTimeout(() => { const e = $("fallTxt"); if (e) e.style.opacity = 1; }, 40); };
   await wait(1600); line("YOU STAYED THERE FOR A LONG TIME."); await wait(4300); line(""); await wait(900);
   line("THE SNOW TURNED TO SALT."); await wait(3900); line(""); await wait(700);
@@ -2492,7 +2514,7 @@ function sharkify() {
   dealer3.scale.setScalar(1.58);
   dealer3.position.set(0, -4.4, -8.7);
   dealer3.rotation.set(0, 0, 0);
-  const rig = SHARK.rig = new THREE.Group(); dealer3.add(rig);
+  const rig = SHARK.rig = new THREE.Group(); rig.scale.setScalar(2.5); dealer3.add(rig);
   const torsoRig = SHARK.torso = new THREE.Group(); rig.add(torsoRig);
   // Fitted jacket: a tapered, softly faceted torso with curved shoulder caps.
   addMesh(torsoRig, new THREE.CylinderGeometry(.78, 1.02, 2.75, 12, 2), tuxMat, [0, 1.95, 0], [1, 1, .72]);
@@ -2562,7 +2584,7 @@ function sharkify() {
   // Eyes, nostrils, and five inset gill marks on both flanks.
   [-1,1].forEach(s=>{
     ellipsoid(head,steelLight,[s*.82,.18,.18],[.16,.19,.16],10);
-    ellipsoid(head,eyeMat,[s*.91,.2,.24],[.085,.095,.075],10);
+    const eyeBall = ellipsoid(head,eyeMat,[s*.91,.2,.24],[.085,.095,.075],10); SHARK.eyeBalls.push({ mesh: eyeBall, side: s, baseX: s*.91, baseZ: .24 });
     ellipsoid(head,steel,[s*.23,.24,2.34],[.075,.035,.12],8);
     for(let i=0;i<5;i++){
       const z=-.78+i*.2, x=s*(.88-i*.035);
@@ -2666,7 +2688,9 @@ async function islandEnter(bo) {
 (function sharkLoop(t) {
   requestAnimationFrame(sharkLoop); if (!SHARK.on || !SHARK.jaw) return;
   if (IS.u < 1) { IS.u = clamp01((performance.now() - IS.t0) / IS.dur); if (IS.u >= 1) { handBusy = false; say(pick(LINES.start)); } }
-  if (BITE.on) SHARK.jaw.rotation.x = BITE.open;
+  if (H.on && H.mode === "place") {
+    // handFrame owns the jaw, head and eye choreography while he places a stone.
+  } else if (BITE.on) SHARK.jaw.rotation.x = BITE.open;
   else {
     SHARK.jaw.rotation.x = performance.now() < SAYUNTIL ? .16 + .12 * Math.abs(Math.sin(t * .021)) : .08 + .018 * Math.sin(t * .0017);
     if (SHARK.headPivot) SHARK.headPivot.rotation.x = -.025 + .018 * Math.sin(t * .0008);
@@ -2826,28 +2850,67 @@ function entranceSfx() {   // footsteps down the hall, then the lights buzz on
 }
 let mg = null;
 const MUSIC = { timer: null, step: 0, speed: 1, running: false };
-function startMusic() {   // the main music-box theme, at its intended brisker tempo
+function startMusic() {   // an eerie, gentle theme: soft music-box notes over a warm, floating harmony
   try {
     actx = actx || new (window.AudioContext || window.webkitAudioContext)();
     if (MUSIC.running) return;
     mg = actx.createGain(); mg.gain.value = muted ? 0 : .5; mg.connect(actx.destination);
-    const dl = actx.createDelay(); dl.delayTime.value = 1.4; const fb = actx.createGain(); fb.gain.value = .42;
-    mg.connect(dl); dl.connect(fb); fb.connect(dl); dl.connect(actx.destination);
-    const pat = [12, 15, 19, 17, 15, 14, 12, null, 10, 12, 15, 14, 12, 10, 7, null, 12, 15, 19, 22, 20, 19, 18, null, 15, 14, 12, 10, 7, 10, 12, null];
-    const bass = [110, 87.31, 82.41, 73.42]; MUSIC.step = 0; MUSIC.speed = 1; MUSIC.running = true;
+    const delay = actx.createDelay(); delay.delayTime.value = .34;
+    const feedback = actx.createGain(); feedback.gain.value = .22;
+    const wet = actx.createGain(); wet.gain.value = .22;
+    mg.connect(delay); delay.connect(feedback); feedback.connect(delay); delay.connect(wet); wet.connect(actx.destination);
+
+    // D minor / suspended colours: wistful rather than threatening.
+    const chords = [
+      [38, 50, 57, 60, 64], // Dm(add9)
+      [34, 46, 53, 57, 60], // Bbmaj7
+      [41, 53, 57, 60, 64], // Fmaj7
+      [36, 48, 55, 60, 62]  // Csus2
+    ];
+    const melody = [14, null, 17, 21, null, 19, 17, null, 14, null, 12, 14, null, 17, 19, null,
+                    21, null, 19, 17, null, 14, 12, null, 14, null, 17, 19, null, 17, 14, null];
+    const hz = n => 220 * Math.pow(2, n / 12);
+    MUSIC.step = 0; MUSIC.speed = 1; MUSIC.running = true;
+
+    function softNote(freq, at, duration, volume, type = 'sine', attack = .035) {
+      const osc = actx.createOscillator(), gain = actx.createGain(), filter = actx.createBiquadFilter();
+      osc.type = type; osc.frequency.setValueAtTime(freq, at);
+      if (type === 'triangle') osc.detune.setValueAtTime(-3, at);
+      filter.type = 'lowpass'; filter.frequency.setValueAtTime(type === 'triangle' ? 1900 : 1250, at);
+      gain.gain.setValueAtTime(.0001, at);
+      gain.gain.linearRampToValueAtTime(volume, at + attack);
+      gain.gain.exponentialRampToValueAtTime(.0001, at + duration);
+      osc.connect(filter); filter.connect(gain); gain.connect(mg);
+      osc.start(at); osc.stop(at + duration + .04);
+    }
+    function warmChord(notes, at, duration) {
+      notes.forEach((note, i) => {
+        const osc = actx.createOscillator(), gain = actx.createGain(), filter = actx.createBiquadFilter();
+        osc.type = 'sine'; osc.frequency.value = hz(note - 12);
+        osc.detune.value = i % 2 ? 3 : -3;
+        filter.type = 'lowpass'; filter.frequency.value = 520;
+        gain.gain.setValueAtTime(.0001, at);
+        gain.gain.linearRampToValueAtTime(i === 0 ? .045 : .022, at + 1.15);
+        gain.gain.setValueAtTime(i === 0 ? .045 : .022, at + duration - .8);
+        gain.gain.linearRampToValueAtTime(.0001, at + duration);
+        osc.connect(filter); filter.connect(gain); gain.connect(mg);
+        osc.start(at); osc.stop(at + duration + .05);
+      });
+    }
     const tick = () => {
       if (!MUSIC.running) return;
-      const speed = MUSIC.speed, at = actx.currentTime + .05, n = pat[MUSIC.step % 32];
-      if (n !== null) [1, 2.76].forEach((m, i) => { const o = actx.createOscillator(), g = actx.createGain(), dur = 3.75 / speed;
-        o.type = "sine"; o.frequency.value = 220 * Math.pow(2, n / 12) * m;
-        g.gain.setValueAtTime(.16 / (i + 1), at); g.gain.exponentialRampToValueAtTime(.0001, at + dur);
-        o.connect(g); g.connect(mg); o.start(at); o.stop(at + dur + .05); });
-      if (MUSIC.step % 8 === 0) { const o = actx.createOscillator(), g = actx.createGain(), f = actx.createBiquadFilter(), dur = 7.75 / speed;
-        o.type = "sawtooth"; o.frequency.value = bass[(MUSIC.step / 8 | 0) % 4]; f.type = "lowpass"; f.frequency.value = 220;
-        g.gain.setValueAtTime(0, at); g.gain.linearRampToValueAtTime(.09, at + Math.min(2 / speed, dur * .35)); g.gain.linearRampToValueAtTime(0, at + dur);
-        o.connect(f); f.connect(g); g.connect(mg); o.start(at); o.stop(at + dur + .05); }
+      const at = actx.currentTime + .04, step = MUSIC.step, speed = MUSIC.speed;
+      const beat = 0.46 / speed;
+      if (step % 8 === 0) warmChord(chords[(step / 8 | 0) % chords.length], at, beat * 8.1);
+      const n = melody[step % melody.length];
+      if (n !== null) {
+        softNote(hz(n + 12), at, beat * .88, .075, 'sine', .025);
+        if (step % 4 === 0) softNote(hz(n + 24) * 1.002, at + .012, beat * .58, .018, 'triangle', .04);
+      }
+      // A very quiet low note every other phrase gives the room a pulse without a drum beat.
+      if (step % 16 === 0) softNote(hz(chords[(step / 8 | 0) % 4][0] - 12), at, beat * 7.5, .035, 'sine', .8);
       MUSIC.step++;
-      MUSIC.timer = setTimeout(tick, 400 / MUSIC.speed);
+      MUSIC.timer = setTimeout(tick, 460 / MUSIC.speed);
     };
     tick();
   } catch (e) {}
