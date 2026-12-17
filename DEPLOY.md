@@ -56,6 +56,12 @@ one leaderboard per board size (3x3 and 4x4 HARD). Your old data is left alone b
 3. Replace `public/index.html` on GitHub (step 5).
 Until steps 1 and 2 are done both tables still play and keep a leaderboard on the device, but finished games cannot be saved online.
 
+## 3d. Deploy the reset function (needed for the secret-room RESET card and the one-chance loss)
+Same steps as 3b: Supabase -> **Edge Functions** -> **Deploy a new function** -> **Via Editor**, name it exactly `reset-progress`, paste all of
+`supabase/functions/reset-progress/index.ts`, **Deploy**, then turn **Verify JWT** OFF (or `supabase functions deploy reset-progress --no-verify-jwt`).
+It deletes only the signed-in player's own games, so only that player's global leaderboard row disappears. Without it the global leaderboard is not reset
+(this device's data still is).
+
 ## 4. (removed) Google consent screen
 Not needed any more.
 
