@@ -1595,11 +1595,10 @@ requestAnimationFrame(frame3d);
 /* ---------- SECRETS: the ring on the table, the painting that is a mirror, the room with three cards ----------
    Ring (click it on the table) -> wear it -> win/lose, wake in the hallway -> switch the light on -> click the LAST painting (nearest the door)
    -> only if you are #1 on a leaderboard the glass ripples and lets you through -> three face-down cards: RESET / KEY / BLANK, shuffled each visit.
-   Saved in localStorage: goToeRing, goToeKey. window.GOTOE_HAS_KEY() tells later puzzles whether the key was found. */
+   Saved in localStorage: goToeRing, goToeKey. */
 const LS = { get: k => { try { return localStorage.getItem(k); } catch (e) { return null; } }, set: (k, v) => { try { localStorage.setItem(k, v); } catch (e) {} }, del: k => { try { localStorage.removeItem(k); } catch (e) {} } };
 const Ring = { on: LS.get("goToeRingWon") === "1", t0: 0 }, Key = { on: LS.get("goToeKey") === "1" };   // the ring only survives the reload that follows a WIN (a one-shot token); any refresh, loss or draw loses it
 LS.del("goToeRingWon"); LS.del("goToeRing");
-window.GOTOE_HAS_KEY = () => Key.on;
 /* ---------- THE SHOTGUN: it can ONLY be claimed after the player wins a game while carrying the key. The key alone does not unlock it. ---------- */
 const SG = { unlocked: LS.get("goToeShotgunUnlocked") === "1", has: LS.get("goToeShotgun") === "1", busy: false, cur: false, arms: [], lock: null, sh: null, kw: null };
 // Remove any legacy shotgun save that predates the explicit key-win unlock flag.
@@ -1700,7 +1699,7 @@ async function doPainting() {   // the last painting in the hallway (nearest the
   if (!Ring.on) { narr("the eyes in the frame follow you. your hands are empty."); return; }
   if (Key.on) { narr("the glass is only glass now. it already gave you what it had."); return; }
   ST.busy = true; clearInterval(narrT); $("story").style.opacity = 0;
-  const gate = window.__GOTOE_SEQUENCE_TEST ? Promise.resolve(true) : Online.isFirst();
+  const gate = Online.isFirst();
   await walk(-1.5, -11, Math.PI / 2, 0, .6);
   narr("the ring grows warm.", 1400); await hwt(900);
   if (!(await gate)) { narr("your reflection does not move. only the first may pass.", 2800); ST.busy = false; return; }
@@ -2243,26 +2242,6 @@ function loseSequence(s) {   // he reaches through the screen (see dfTick). Runs
   bedDuck(1.6); daStart();
 }
 
-// Single developer test command: simulate the state immediately after winning
-// the card game while holding the key, then run the normal Key finale.
-window.GOTOE_TEST = Object.freeze({
-  async afterKeyWin() {
-    if (window.__GOTOE_AFTER_KEY_WIN_RUNNING) return "The after-key-win test is already running.";
-    window.__GOTOE_AFTER_KEY_WIN_RUNNING = true;
-    try {
-      while (!ST.ready || !renderer || !scene || !camera) await wait(100);
-      Key.on = true;
-      await finale();
-      return "After-key-win sequence started. Open the glowing exit to continue.";
-    } catch (e) {
-      console.error("GoToe after-key-win test stopped:", e);
-      return "The test stopped. Check the browser console for the error.";
-    } finally {
-      window.__GOTOE_AFTER_KEY_WIN_RUNNING = false;
-    }
-  }
-});
-
 $("getUp").onclick = async () => {   // a full restart: fade out, then reload the page so you start again in the hallway and wake up on the floor
   const b = $("getUp"); if (b.disabled) return; b.disabled = true; clearTimeout(showOver.t); const bo = $("blackout"), lose = DF.screen;
   if (lose) { staticCrash(280, .22); DF.leave = performance.now(); ambStop(.1); await wait(340); bo.style.transition = "none"; bo.classList.add("on"); void bo.offsetWidth; bo.style.transition = ""; }   // the transmission dies in a crash of static
@@ -2432,11 +2411,6 @@ async function typeIn(s) { const el = $("introT"); el.textContent = ""; for (let
 async function signWaiver() {   // type your name on the line, press Enter or SIGN; the seal burns in
   const wv = $("waiver"), inp = $("sigName"), btn = $("signBtn"); wv.style.display = "block"; inp.disabled = false; btn.style.display = ""; $("seal").style.display = "none"; $("wvMenu").style.display = "";
   const acct = Online.state.profile && Online.state.profile.username;
-  if (window.__GOTOE_SEQUENCE_TEST) {
-    const testName = String(playerName || acct || "SCENE TEST").slice(0, 14);
-    inp.value = testName; inp.disabled = true; btn.style.display = "none"; $("wvMenu").style.display = "none"; $("seal").style.display = "block";
-    playerName = testName; thud(true); await wait(1100); wv.style.display = "none"; return;
-  }
   if (playerName || acct) inp.value = playerName || String(acct).slice(0, 14); setTimeout(() => inp.focus(), 50);
   const name = await new Promise(res => {
     const go = () => { const v = inp.value.replace(/\s+/g, " ").trim().slice(0, 14); if (!v) { inp.classList.add("bad"); inp.focus(); return; } res(v); };

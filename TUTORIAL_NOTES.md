@@ -53,7 +53,7 @@ If you change moves, check legality: the cell must be in the forced section (pos
 - After the game (win or lose) START OVER reloads to the hallway as before. Flip the light on, then click the LAST painting (the one nearest the door). With the ring on it shimmers like glass.
 - Gate: you must be #1 on a leaderboard (3x3 or 4x4). Online = global rank 1 via `get_leaderboard_gotoe`; offline/not configured = top row of the "this device" board. Otherwise: "your reflection does not move".
 - Pass: you walk to the painting, the picture ripples like water (SVG displacement + rings + white-out, `ripple()`), and you arrive in a small stone room (`sec` group at x=400) with a table and 3 face-down cards, shuffled every visit: RESET / KEY / BLANK. One pick, then a fade back to the hallway.
-  - KEY: the card shrinks into a gold key that rises and spins; saved as `goToeKey`; "KEY" badge. Use `window.GOTOE_HAS_KEY()` in later puzzles. Once you own the key the painting no longer opens.
+  - KEY: the card shrinks into a gold key that rises and spins; saved as `goToeKey`; "KEY" badge. Once you own the key the painting no longer opens.
   - RESET: clears this device's leaderboard rows, the ring and the key (`resetProgress()`). The GLOBAL leaderboard is on the server and is NOT reset (it would need a new delete function + edge function).
   - BLANK: nothing.
 - The mirror on the secret room's back wall lets you leave without choosing.
