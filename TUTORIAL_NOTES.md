@@ -73,5 +73,4 @@ If you change moves, check legality: the cell must be in the forced section (pos
 
 ## Update: first-person gun prop
 - Added a procedural low-poly sidearm to the existing first-person forest hand rig. It is visible during the outdoor sequence and does not replace the hand animation.
-- The supplied Wendigo GLB is no longer loaded; the in-code procedural Wendigo remains active.
 - This update adds the visible gun prop only; the wall-lock/key pickup interaction and firing/deer sequence are not yet wired into gameplay.
