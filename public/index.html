@@ -3158,70 +3158,43 @@ function entranceSfx() {   // footsteps down the hall, then the lights buzz on
 }
 let mg = null;
 const MUSIC = { timer: null, step: 0, speed: 1, running: false };
-function startMusic() {   // an eerie, gentle theme: soft music-box notes over a warm, floating harmony
+function startMusic() {   // Music ONLY from the uploaded go-toe.html reference: music-box lullaby and low bass.
   try {
     actx = actx || new (window.AudioContext || window.webkitAudioContext)();
+    if (actx.state === "suspended") actx.resume();
     if (MUSIC.running) return;
     mg = actx.createGain(); mg.gain.value = muted ? 0 : .5; mg.connect(actx.destination);
-    const delay = actx.createDelay(); delay.delayTime.value = .34;
-    const feedback = actx.createGain(); feedback.gain.value = .22;
-    const wet = actx.createGain(); wet.gain.value = .22;
-    mg.connect(delay); delay.connect(feedback); feedback.connect(delay); delay.connect(wet); wet.connect(actx.destination);
-
-    // D minor / suspended colours: wistful rather than threatening.
-    const chords = [
-      [38, 50, 57, 60, 64], // Dm(add9)
-      [34, 46, 53, 57, 60], // Bbmaj7
-      [41, 53, 57, 60, 64], // Fmaj7
-      [36, 48, 55, 60, 62]  // Csus2
-    ];
-    const melody = [14, null, 17, 21, null, 19, 17, null, 14, null, 12, 14, null, 17, 19, null,
-                    21, null, 19, 17, null, 14, 12, null, 14, null, 17, 19, null, 17, 14, null];
-    const hz = n => 220 * Math.pow(2, n / 12);
+    const dl = actx.createDelay(); dl.delayTime.value = .57;
+    const fb = actx.createGain(); fb.gain.value = .42;
+    mg.connect(dl); dl.connect(fb); fb.connect(dl); dl.connect(actx.destination);
+    const pat = [12, 15, 19, 17, 15, 14, 12, null, 10, 12, 15, 14, 12, 10, 7, null,
+                 12, 15, 19, 22, 20, 19, 18, null, 15, 14, 12, 10, 7, 10, 12, null];
+    const bass = [110, 87.31, 82.41, 73.42];
     MUSIC.step = 0; MUSIC.speed = 1; MUSIC.running = true;
-
-    function softNote(freq, at, duration, volume, type = 'sine', attack = .035) {
-      const osc = actx.createOscillator(), gain = actx.createGain(), filter = actx.createBiquadFilter();
-      osc.type = type; osc.frequency.setValueAtTime(freq, at);
-      if (type === 'triangle') osc.detune.setValueAtTime(-3, at);
-      filter.type = 'lowpass'; filter.frequency.setValueAtTime(type === 'triangle' ? 1900 : 1250, at);
-      gain.gain.setValueAtTime(.0001, at);
-      gain.gain.linearRampToValueAtTime(volume, at + attack);
-      gain.gain.exponentialRampToValueAtTime(.0001, at + duration);
-      osc.connect(filter); filter.connect(gain); gain.connect(mg);
-      osc.start(at); osc.stop(at + duration + .04);
-    }
-    function warmChord(notes, at, duration) {
-      notes.forEach((note, i) => {
-        const osc = actx.createOscillator(), gain = actx.createGain(), filter = actx.createBiquadFilter();
-        osc.type = 'sine'; osc.frequency.value = hz(note - 12);
-        osc.detune.value = i % 2 ? 3 : -3;
-        filter.type = 'lowpass'; filter.frequency.value = 520;
-        gain.gain.setValueAtTime(.0001, at);
-        gain.gain.linearRampToValueAtTime(i === 0 ? .045 : .022, at + 1.15);
-        gain.gain.setValueAtTime(i === 0 ? .045 : .022, at + duration - .8);
-        gain.gain.linearRampToValueAtTime(.0001, at + duration);
-        osc.connect(filter); filter.connect(gain); gain.connect(mg);
-        osc.start(at); osc.stop(at + duration + .05);
-      });
-    }
     const tick = () => {
-      if (!MUSIC.running) return;
-      const at = actx.currentTime + .04, step = MUSIC.step, speed = MUSIC.speed;
-      const beat = 0.46 / speed;
-      if (step % 8 === 0) warmChord(chords[(step / 8 | 0) % chords.length], at, beat * 8.1);
-      const n = melody[step % melody.length];
-      if (n !== null) {
-        softNote(hz(n + 12), at, beat * .88, .075, 'sine', .025);
-        if (step % 4 === 0) softNote(hz(n + 24) * 1.002, at + .012, beat * .58, .018, 'triangle', .04);
+      if (!MUSIC.running || !actx || !mg) return;
+      const at = actx.currentTime + .05, step = MUSIC.step, n = pat[step % 32];
+      if (n !== null) [1, 2.76].forEach((m, i) => {
+        const o = actx.createOscillator(), g = actx.createGain();
+        o.type = "sine"; o.frequency.value = 220 * Math.pow(2, n / 12) * m;
+        g.gain.setValueAtTime(.16 / (i + 1), at);
+        g.gain.exponentialRampToValueAtTime(.0001, at + 1.5);
+        o.connect(g); g.connect(mg); o.start(at); o.stop(at + 1.6);
+      });
+      if (step % 8 === 0) {
+        const o = actx.createOscillator(), g = actx.createGain(), f = actx.createBiquadFilter();
+        o.type = "sawtooth"; o.frequency.value = bass[(step / 8 | 0) % 4];
+        f.type = "lowpass"; f.frequency.value = 220;
+        g.gain.setValueAtTime(0, at);
+        g.gain.linearRampToValueAtTime(.09, at + .8);
+        g.gain.linearRampToValueAtTime(0, at + 3.1);
+        o.connect(f); f.connect(g); g.connect(mg); o.start(at); o.stop(at + 3.2);
       }
-      // A very quiet low note every other phrase gives the room a pulse without a drum beat.
-      if (step % 16 === 0) softNote(hz(chords[(step / 8 | 0) % 4][0] - 12), at, beat * 7.5, .035, 'sine', .8);
       MUSIC.step++;
-      MUSIC.timer = setTimeout(tick, 460 / MUSIC.speed);
+      MUSIC.timer = setTimeout(tick, 400 / MUSIC.speed);
     };
     tick();
-  } catch (e) {}
+  } catch (e) { MUSIC.running = false; clearTimeout(MUSIC.timer); MUSIC.timer = null; }
 }
 async function musicDeathRamp(duration = 3600) {
   if (!actx || !mg || !MUSIC.running) return;

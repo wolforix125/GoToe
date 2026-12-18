@@ -1,0 +1,9 @@
+Wendigo 3D model attribution
+
+Title: Wendigo
+Author: DannyAg
+Source: https://sketchfab.com/3d-models/wendigo-28dea1b1f0eb4e348ab8a8afeae1b5ab
+License: Creative Commons Attribution 4.0 International (CC BY 4.0)
+License URL: https://creativecommons.org/licenses/by/4.0/
+
+The model metadata embedded in wendigo.glb identifies the author and CC BY 4.0 license.
