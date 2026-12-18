@@ -882,8 +882,8 @@ function aim(e) {
   bellHover = canBell() && ray.intersectObject(bellG, true).length > 0; if (bellHover) hover = -1;
   renderer.domElement.style.cursor = bellHover ? "pointer" : hover >= 0 && Game.legal(hover) && !isBotTurn() && (!Tut.on || hover === Tut.target) ? "crosshair" : "default";
 }
-renderer.domElement.addEventListener("pointermove", e => phase === "room" ? (aim(e), ringAim(), finAim()) : phase === "secret" ? secAim(e) : hallAim(e));
-renderer.domElement.addEventListener("pointerdown", e => { if (phase !== "room") { phase === "secret" ? secClick(e) : hallClick(e); return; } aim(e); if (FIN.on) { if (FIN.door && finHit()) finOpen(); return; } if (!Tut.on && ringTake()) return; if (Tut.on) { Tut.click(hover); return; } if (bellHover) { ringBell(); return; } if (hover >= 0 && !isBotTurn() && !handBusy && Game.legal(hover)) { const c = hover; handPlace(c, () => { const before = Game.state.cells.slice(), mover = Game.state.turn; if (Game.play(c)) { thud(false); afterPlace(before, mover); if (Game.full()) say(pick(LINES.full)); render(); } }); } });
+renderer.domElement.addEventListener("pointermove", e => phase === "room" ? (aim(e), ringAim(), finAim(), sgAim()) : phase === "secret" ? secAim(e) : hallAim(e));
+renderer.domElement.addEventListener("pointerdown", e => { if (phase !== "room") { phase === "secret" ? secClick(e) : hallClick(e); return; } aim(e); if (FIN.on) { if (FIN.door && finHit()) finOpen(); return; } if (!Tut.on && sgClick()) return; if (!Tut.on && ringTake()) return; if (Tut.on) { Tut.click(hover); return; } if (bellHover) { ringBell(); return; } if (hover >= 0 && !isBotTurn() && !handBusy && Game.legal(hover)) { const c = hover; handPlace(c, () => { const before = Game.state.cells.slice(), mover = Game.state.turn; if (Game.play(c)) { thud(false); afterPlace(before, mover); if (Game.full()) say(pick(LINES.full)); render(); } }); } });
 
 // Dread: flicker, blackouts, heartbeat, the dealer leaning in as the board fills
 let blinkAt = 3000, blackoutUntil = 0, nextBeat = 2500, lightsOut = false, spotLevel = 1.3, introStart = null, endAnim = null;
@@ -1576,14 +1576,58 @@ const LS = { get: k => { try { return localStorage.getItem(k); } catch (e) { ret
 const Ring = { on: LS.get("goToeRingWon") === "1", t0: 0 }, Key = { on: LS.get("goToeKey") === "1" };   // the ring only survives the reload that follows a WIN (a one-shot token); any refresh, loss or draw loses it
 LS.del("goToeRingWon"); LS.del("goToeRing");
 window.GOTOE_HAS_KEY = () => Key.on;
-function refreshInv() { $("inv").innerHTML = (Ring.on ? "<span>RING</span>" : "") + (Key.on ? "<span>KEY</span>" : ""); }
+/* ---------- THE SHOTGUN: bolted to the back wall behind the dealer, held by two brackets and a padlock. The KEY opens it (and the door). No hands:
+   the key flies to the lock, turns, the padlock drops, the brackets swing open and the gun floats out to you. Saved: goToeShotgun. ---------- */
+const SG = { has: LS.get("goToeShotgun") === "1", busy: false, cur: false, arms: [], lock: null, sh: null, kw: null };
+const sgG = new THREE.Group(), sgGun = new THREE.Group(); sgG.position.set(0, 10.5, CZ0 + .6); scene.add(sgG); sgG.add(sgGun);
+const sgMetal = std({ color: 0x2b2d31, metalness: .85, roughness: .35 }), sgWood = std({ color: 0x5a3517, roughness: .7 }), sgIron = std({ color: 0x6b6e73, metalness: .9, roughness: .4 }), sgBrass = std({ color: 0xc8a24a, metalness: .85, roughness: .3 });
+const sgM = (geo, mat, x, y, z, p, rx = 0, ry = 0, rz = 0) => { const m = new THREE.Mesh(geo, mat); m.position.set(x, y, z); m.rotation.set(rx, ry, rz); p.add(m); return m; };
+const sgCyl = (r, l) => { const g = new THREE.CylinderGeometry(r, r, l, 12); g.rotateZ(Math.PI / 2); return g; };
+sgM(sgCyl(.16, 5.4), sgMetal, 1.6, .2, 0, sgGun); sgM(sgCyl(.12, 4), sgMetal, 1.2, -.1, 0, sgGun); sgM(bxg(1.7, .4, .42), sgWood, 1.0, -.1, 0, sgGun);
+sgM(bxg(1.5, .6, .44), sgMetal, -1.3, .08, 0, sgGun); sgM(bxg(3.2, .6, .4), sgWood, -3.5, -.1, 0, sgGun, 0, 0, .1); sgM(new THREE.TorusGeometry(.2, .03, 6, 12, Math.PI), sgMetal, -1.0, -.32, 0, sgGun, 0, 0, Math.PI);
+sgM(bxg(10.4, 1.9, .25), std({ color: 0x2a1608, roughness: .9 }), 0, 0, -.45, sgG);   // the mounting board
+[3, -3].forEach(x => { sgM(bxg(.6, 1.5, .18), sgIron, x, 0, -.28, sgG); const a = new THREE.Group(); a.position.set(x, -.75, .36); sgG.add(a); sgM(bxg(.5, 1.5, .16), sgIron, 0, .75, 0, a); SG.arms.push(a); });
+SG.lock = new THREE.Group(); sgM(bxg(.7, .6, .3), sgBrass, 0, 0, 0, SG.lock); SG.sh = sgM(new THREE.TorusGeometry(.22, .05, 6, 14, Math.PI), sgIron, 0, .3, 0, SG.lock); sgM(bxg(.08, .18, .05), std({ color: 0x000000 }), 0, -.02, .16, SG.lock);
+const sgLight = new THREE.PointLight(0xffe2a0, 1.2, 16); sgLight.position.set(0, 1, 5); sgG.add(sgLight);
+function sgSet(open) {   // closed and locked, or (after the gun is taken) open and empty
+  sgG.add(sgGun); sgGun.position.set(.4, 0, 0); sgGun.quaternion.identity(); sgGun.scale.setScalar(1); sgGun.visible = !open;
+  SG.arms.forEach(a => a.rotation.x = open ? 1.9 : 0); if (SG.kw && SG.kw.parent) SG.kw.parent.remove(SG.kw); SG.kw = null;
+  if (SG.lock.parent) SG.lock.parent.remove(SG.lock); SG.arms[0].add(SG.lock); SG.lock.position.set(0, .75, .33); SG.lock.rotation.set(0, 0, 0); SG.lock.visible = !open; SG.sh.position.y = .3;
+}
+sgSet(SG.has);
+const sgOK = () => phase === "room" && !FIN.on && !endSeq && !Tut.on && !Game.state.over;
+const sgHit = () => !SG.has && sgOK() && ray.intersectObject(sgG, true).length > 0;
+function sgAim() { const h = !SG.busy && sgHit(); if (h) { renderer.domElement.style.cursor = "pointer"; SG.cur = true; } else if (SG.cur) { SG.cur = false; renderer.domElement.style.cursor = "default"; } }
+function sgClick() { if (SG.busy) return true; if (!sgHit()) return false; if (Key.on) sgOpen(); else narr("the shotgun is locked to the wall. a key would open it.", 2600); return true; }
+const sgTw = (ms, f) => new Promise(r => { const t0 = performance.now(); (function k() { const u = clamp01((performance.now() - t0) / ms); f(u); u < 1 ? requestAnimationFrame(k) : r(); })(); });
+async function sgOpen() {
+  SG.busy = true; const V = THREE.Vector3, lk = SG.lock; sgG.updateMatrixWorld(true);
+  const kw = new THREE.Group(), kin = new THREE.Group(); kw.add(kin); kw.rotation.y = Math.PI / 2; kw.scale.setScalar(2); scene.add(kw); SG.kw = kw;
+  sgM(bxg(.7, .05, .1), keyMat, 0, 0, 0, kin); sgM(bxg(.12, .05, .2), keyMat, .22, 0, .1, kin); sgM(bxg(.1, .05, .14), keyMat, .1, 0, .1, kin);
+  const kr = new THREE.Mesh(new THREE.TorusGeometry(.14, .04, 5, 8), keyMat); kr.rotation.x = Math.PI / 2; kr.position.x = -.42; kin.add(kr);
+  const s0 = camera.localToWorld(new V(0, -1.5, -5)), hole = lk.localToWorld(new V(0, -.02, .2)), p1 = hole.clone().add(new V(0, 0, 3)), p2 = hole.clone().add(new V(0, 0, .3));
+  await sgTw(1100, u => { const e = ease(u); kw.position.lerpVectors(s0, p1, e); kw.position.y += Math.sin(Math.PI * e) * 1.2; kin.rotation.x = u * Math.PI * 2; });   // the key flies to the lock
+  await sgTw(500, u => kw.position.lerpVectors(p1, p2, ease(u)));   // slides in
+  click(true); await sgTw(600, u => { kin.rotation.x = ease(u) * Math.PI / 2; });   // turns
+  click(true); thud(false); await sgTw(350, u => { SG.sh.position.y = .3 + .3 * ease(u); });   // the shackle pops
+  lk.attach(kw); scene.attach(lk); const y0 = lk.position.y, fy = FY + .4;
+  await sgTw(900, u => { lk.position.y = y0 - (y0 - fy) * u * u; lk.rotation.z = u * 2.5; lk.rotation.x = u * 1.2; }); thud(false);   // the padlock drops
+  click(true); await Promise.all(SG.arms.map(a => sgTw(600, u => { a.rotation.x = ease(u) * 1.9; })));   // the brackets swing open
+  scene.attach(sgGun); const p0 = sgGun.position.clone(), q0 = sgGun.quaternion.clone(), q1 = new THREE.Quaternion().setFromEuler(new THREE.Euler(.15, Math.PI / 2, .12)), mid = p0.clone().add(new V(0, -.4, 2.5)), tg = () => camera.localToWorld(new V(1.1, -1, -4));
+  await sgTw(700, u => { const e = ease(u); sgGun.position.lerpVectors(p0, mid, e); sgGun.quaternion.slerpQuaternions(q0, q1, e * .3); });   // it drifts off the wall
+  await sgTw(1200, u => { const e = ease(u); sgGun.position.lerpVectors(mid, tg(), e); sgGun.quaternion.slerpQuaternions(q0, q1, .3 + .7 * e); sgGun.scale.setScalar(1 - .45 * e); });   // and floats to you
+  thud(true); await sgTw(500, u => { sgGun.position.copy(tg()); sgGun.scale.setScalar(.55 * (1 - ease(u))); });
+  sgGun.visible = false; SG.has = true; LS.set("goToeShotgun", "1"); refreshInv(); SG.busy = false; narr("the lock lets go. the shotgun is yours.", 2600);
+}
+
+function refreshInv() { $("inv").innerHTML = (Ring.on ? "<span>RING</span>" : "") + (Key.on ? "<span>KEY</span>" : "") + (SG.has ? "<span>SHOTGUN</span>" : ""); }
 refreshInv();
 function loseRing() {   // losing to the dealer while wearing the ring takes it from you (it is back on the table next round)
   Ring.on = false; refreshInv();
 }
 function resetAll() { resetProgress(); return Online.resetGlobal(); }   // this device AND the global leaderboard (your own row only)
 function resetProgress() {   // the RESET card: this device's leaderboard rows, the ring and the key. (The global leaderboard lives on the server and is not touched.)
-  [3, 4].forEach(m => { try { localStorage.removeItem(lbKey(m)); } catch (e) {} }); ["goToeRing", "goToeRingWon", "goToeKey", "goToeLastName"].forEach(LS.del); Ring.on = false; Key.on = false; refreshInv();
+  [3, 4].forEach(m => { try { localStorage.removeItem(lbKey(m)); } catch (e) {} }); ["goToeRing", "goToeRingWon", "goToeKey", "goToeShotgun", "goToeLastName"].forEach(LS.del); Ring.on = false; Key.on = false; SG.has = false; sgSet(false); refreshInv();
 }
 const ringObj = new THREE.Group(); ringObj.position.set(-6.3, .14, 6.3);
 const ringBand = new THREE.Mesh(new THREE.TorusGeometry(.34, .085, 10, 28), std({ color: 0xd4a93c, roughness: .25, metalness: .9, emissive: 0x553300, emissiveIntensity: .5 })); ringBand.rotation.x = Math.PI / 2;
