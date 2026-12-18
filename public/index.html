@@ -167,6 +167,7 @@ body.tut #netToast{display:none!important}
 #outFx{position:absolute;inset:0;z-index:4;pointer-events:none;opacity:0;transition:opacity 1.6s;background:radial-gradient(ellipse at center,rgba(220,235,255,0) 52%,rgba(205,225,250,.5) 100%)}#outFx.on{opacity:1}
 </style>
 <script src="https://cdnjs.cloudflare.com/ajax/libs/three.js/r128/three.min.js"></script>
+<script src="https://cdn.jsdelivr.net/npm/three@0.128.0/examples/js/loaders/GLTFLoader.js"></script>
 <script src="https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2.45.4/dist/umd/supabase.js"></script>
 </head>
 <body>
@@ -2373,7 +2374,7 @@ function buildOut() {
   sc.add(buildTerrain());
   // A continuous, packed-snow trail gives the forest a readable route rather than a random gap.
   {
-    const verts = [], inds = [], segs = 180, half = 6.2;
+    const verts = [], inds = [], segs = 220, half = 4.7;
     for (let i = 0; i <= segs; i++) {
       const z = -18 + (ZC + 42) * i / segs, cx = pathX(z), yL = terrainH(cx - half, z) + .16, yR = terrainH(cx + half, z) + .16;
       verts.push(cx - half, yL, z, cx + half, yR, z);
@@ -2388,10 +2389,10 @@ function buildOut() {
   // Near trees use the hero mesh, middle distance uses a lighter mesh, and the
   // far edge uses the lowest detail. Nothing is placed behind the visible route.
   const nearTrees = [], midTrees = [], farTrees = [], rndTree = mulb(20261217);
-  for (let z = -12; z <= ZC + 8; z += 21) {
+  for (let z = -12; z <= ZC + 8; z += 11) {
     for (const side of [-1, 1]) {
-      const jitterZ = (rndTree() - .5) * 9;
-      const jitterX = (rndTree() - .5) * 9;
+      const jitterZ = (rndTree() - .5) * 10;
+      const jitterX = (rndTree() - .5) * 13;
       const rowZ = z + jitterZ;
       const cx = pathX(rowZ);
       const addTree = (arr, distance, scale) => {
@@ -2401,9 +2402,9 @@ function buildOut() {
           tz: (rndTree() - .5) * .025, w: .9 + rndTree() * .2,
           c: .9 + rndTree() * .1, s: scale * (.85 + rndTree() * .3) });
       };
-      addTree(nearTrees, 25 + rndTree() * 15, 2.8);
-      if (rndTree() > .12) addTree(midTrees, 55 + rndTree() * 27, 2.45);
-      if (rndTree() > .3) addTree(farTrees, 95 + rndTree() * 34, 2.1);
+      addTree(nearTrees, 11 + rndTree() * 12, 2.8);
+      if (rndTree() > .05) addTree(midTrees, 29 + rndTree() * 24, 2.45);
+      if (rndTree() > .18) addTree(farTrees, 55 + rndTree() * 42, 2.1);
     }
   }
   sc.add(scatter(pineGeo(11, LOWPOW ? 1 : 2), nearTrees));
@@ -2441,27 +2442,34 @@ const _m = (v, n) => ((v % n) + n) % n;
 function outFrame(t) {
   const dt = OUT.last ? Math.min(.05, Math.max(.001, (t - OUT.last) / 1000)) : .016; OUT.last = t; OUT.T += dt; const T = OUT.T;
   if (OUT.mode === "walk") {
-    const v = OUT.v = (3.15 + .35 * sstep(0, 12, T)) * 1.75; OUT.z += v * dt;
+    const v = OUT.v = (4.4 + 2.1 * sstep(0, 22, T) + .35 * Math.sin(T*1.7)) * 1.75; OUT.z += v * dt;
     const z = OUT.z, x = pathX(z), ph = OUT.ph += v * dt * Math.PI / 3.8, k = Math.floor(ph / Math.PI);
     if (k > OUT.step) { OUT.step = k; crunch(); if (k % 2 === 0) breathe(.05 + .06 * sstep(0, 10, T)); }
-    const y = terrainH(x, z) + EYEO + Math.sin(ph * 2) * .075;
+    const intensity=sstep(4,26,T), bob=Math.abs(Math.sin(ph*1.55))*(.12+.10*intensity);
+    const y = terrainH(x, z) + EYEO + bob + Math.sin(ph*.72)*.045;
     OUT.px = x; OUT.py = y; OUT.pz = z;
     // The player keeps facing forward for the entire walk. Only a small vertical head bob remains.
-    camera.position.set(x, y, z); camera.rotation.set(-.035, Math.PI, 0, "YXZ");
+    camera.position.set(x + Math.sin(T*2.1)*(.025+.045*intensity), y, z);
+    camera.rotation.set(-.025 + Math.sin(ph*1.1)*.012, Math.PI + Math.sin(T*1.35)*.012, Math.sin(ph*.5)*.006, "YXZ");
     // The same rig leads the player through the trees: it crosses the trail,
     // pauses ahead, then moves deeper into the forest without teleporting.
     if(SHARK.rig){
-      const phase=T, wz=z+23+Math.sin(phase*.43)*8, wx=pathX(wz)+Math.sin(phase*.31)*5.5;
+      const phase=T, gap=19-7*sstep(8,27,T)+Math.sin(phase*.8)*2.8, wz=z+gap, wx=pathX(wz)+Math.sin(phase*.71)*3.8;
       SHARK.rig.position.set(wx,terrainH(wx,wz)+1.55,wz);
-      SHARK.rig.rotation.set(0,Math.PI+Math.sin(phase*.25)*.22,0);
+      SHARK.rig.rotation.set(.025*Math.sin(phase*4),Math.PI+Math.sin(phase*.65)*.12,.025*Math.sin(phase*2.1));
       SHARK.rig.scale.setScalar(1.0);
-      if(SHARK.arms)SHARK.arms.forEach(({shoulder,fore,side})=>{
-        shoulder.rotation.x=.34*Math.sin(phase*3.1+side);
-        fore.rotation.x=.18*Math.sin(phase*3.1+side+1.1);
+      if(SHARK.arms)SHARK.arms.forEach(({shoulder,fore,side,hand})=>{
+        shoulder.rotation.x=.62*Math.sin(phase*4.8+side);
+        shoulder.rotation.z=side*(.10+.07*Math.sin(phase*2.4+side));
+        fore.rotation.x=.42*Math.sin(phase*4.8+side+1.1);
+        if(hand)hand.rotation.x=.12*Math.sin(phase*5.2+side);
       });
-      if(SHARK.headPivot){SHARK.headPivot.rotation.y=.18*Math.sin(phase*.7);SHARK.headPivot.rotation.x=-.04;}
+      if(SHARK.legs)SHARK.legs.forEach(({leg,side})=>{leg.rotation.x=.42*Math.sin(phase*4.8+side*Math.PI);leg.rotation.z=side*.035;});
+      if(SHARK.torso)SHARK.torso.position.y=.10*Math.sin(phase*9.6);
+      if(SHARK.headPivot){SHARK.headPivot.rotation.y=.14*Math.sin(phase*.95);SHARK.headPivot.rotation.x=-.10+.045*Math.sin(phase*4.8);}
     }
-    camera.fov = 58 + 3 * sstep(8, 24, T); camera.updateProjectionMatrix(); outWind(.025 + .055 * sstep(0, 18, T), 180 + 100 * sstep(0, 18, T));
+    camera.fov = 62 + 5 * sstep(8, 24, T); camera.updateProjectionMatrix(); outWind(.035 + .11 * sstep(0, 24, T), 210 + 260 * sstep(0, 24, T));
+    if(intensity>.15 && Math.floor(T*2.2)!==OUT.shakeStep){OUT.shakeStep=Math.floor(T*2.2);crunch();}
     if (z >= ZC - 12) { OUT.mode = "land"; OUT.fT = 0; OUT.scene.fog.density = .006; const r = OUT.resolve; OUT.resolve = null; if (r) r(); }
   } else if (OUT.mode === "fall") {
     const d2 = dt * (OUT.fT < .8 ? .5 : 1), f = OUT.fT += d2; OUT.vel.y -= 46 * d2; OUT.vel.x *= 1 - .3 * d2; OUT.vel.z *= 1 - .22 * d2; OUT.pos.addScaledVector(OUT.vel, d2);
@@ -2487,7 +2495,7 @@ async function outsideRun(bo) {
   OUT.scene.add(SHARK.rig); SHARK.rig.visible=true;
   $("hud").style.display = "none"; $("viewBtn").style.display = "none"; $("inv").style.display = "none";
   camera.far = 2200; camera.fov = 66; camera.updateProjectionMatrix();
-  OUT.yawS = undefined; Object.assign(OUT, { T: 0, last: 0, mode: "walk", z: -3, v: 0, ph: 0, step: -1, fT: 0, yaw: Math.PI });
+  OUT.yawS = undefined; Object.assign(OUT, { T: 0, last: 0, mode: "walk", z: -3, v: 0, ph: 0, step: -1, fT: 0, yaw: Math.PI, shakeStep:-1 });
   OUT.scene.fog.density = .0028; if (OUT.snow) OUT.snow.visible = false; if (OUT.smoke) OUT.smoke.visible = false; phase = "out"; $("outFx").classList.add("on"); outAudioStart();
   await wait(150); bo.style.background = "#000"; bo.style.transition = "opacity 1.8s"; bo.classList.remove("on");   // reveal the forest only after its scene is ready
   await new Promise(r => { OUT.resolve = r; });
@@ -2550,6 +2558,7 @@ function sharkify() {
   const bone=std({color:0xffffff,map:boneTex,bumpMap:boneTex,bumpScale:.018,roughness:.9});
   const boneShade=std({color:0x8c8069,roughness:.96});
   const socket=std({color:0x020203,roughness:.25});
+  const eyeGlow=std({color:0xffd34d,emissive:0xffb51f,emissiveIntensity:3.2,roughness:.22});
   const mouth=std({color:0x100b0b,roughness:.96});
   const claw=std({color:0x111014,roughness:.34,metalness:.08});
   const hoof=std({color:0x201b1a,roughness:.82,flatShading:true});
@@ -2576,7 +2585,7 @@ function sharkify() {
   ball(torso,[0,1.72,-.015],[.42,.56,.36],hide,18);
   ball(torso,[0,2.38,.025],[.43,.78,.39],furDark,20);
   ball(torso,[0,3.12,-.035],[.62,.92,.47],fur,22);
-  ball(torso,[0,3.62,-.13],[.91,.57,.59],furDark,20);
+  ball(torso,[0,3.62,-.13],[1.02,.62,.66],furDark,20);
   ball(torso,[0,3.3,-.38],[.72,.65,.36],fur,18);
   // Long, forward-sloping neck disappearing into the shoulder mantle.
   tube(torso,[[0,3.55,.02],[0,3.92,.17],[0,4.25,.3],[0,4.55,.34]],.31,.2,hide,18,10);
@@ -2628,7 +2637,7 @@ function sharkify() {
     // Eye socket rims sit proud of the black, hollow cavities.
     add(head,new THREE.TorusGeometry(.175,.042,8,24),bone,[side*.235,.205,.405],[1.02,1.3,.8],[0,0,side*-.13]);
     ball(head,[side*.235,.205,.424],[.145,.195,.055],socket,16);
-    ball(head,[side*.235,.205,.472],[.024,.027,.009],mouth,10); // tiny depth, not a glowing eye
+    ball(head,[side*.235,.205,.478],[.066,.071,.035],eyeGlow,14); // unmistakable amber-yellow eyes
     // Brow ridges make the skull look weathered and predatory.
     tube(head,[[side*.05,.42,.33],[side*.19,.48,.43],[side*.34,.38,.35]],.085,.045,bone,12,7);
     // Small cracks and old growth grooves along the cheek and nasal bone.
@@ -2669,7 +2678,7 @@ function sharkify() {
   // Long, sinewy arms. The forearms and fingers remain separate for idle and lunge animation.
   SHARK.arms=[];
   for(const side of [-1,1]){
-    const shoulder=new THREE.Group();shoulder.position.set(side*.68,3.52,-.02);torso.add(shoulder);
+    const shoulder=new THREE.Group();shoulder.position.set(side*.76,3.48,-.02); shoulder.scale.set(1.08,1.12,1.04);torso.add(shoulder);
     ball(shoulder,[0,-.03,0],[.28,.32,.28],furDark,14);
     tube(shoulder,[[0,0,0],[side*.12,-.43,.10],[side*.22,-.86,.18],[side*.22,-1.18,.22]],.205,.125,hide,18,9);
     // Scruffy upper-arm fur hangs over the elbow.
@@ -2727,6 +2736,42 @@ function sharkify() {
   torso.rotation.x=.035;
   SHARK.base={position:dealer3.position.clone(),scale:1};
   SHARK.jaw.rotation.x=.035;
+
+  // Load the supplied production Wendigo model into the existing, shared rig.
+  // The procedural meshes remain available as a fallback if the GLB cannot load.
+  if (!SHARK.modelRequested && THREE.GLTFLoader) {
+    SHARK.modelRequested = true;
+    const loader = new THREE.GLTFLoader();
+    loader.load("assets/wendigo.glb", gltf => {
+      const model = gltf.scene;
+      model.name = "Wendigo_GLB_Visual";
+      model.updateMatrixWorld(true);
+      const bounds = new THREE.Box3().setFromObject(model);
+      const size = bounds.getSize(new THREE.Vector3());
+      const center = bounds.getCenter(new THREE.Vector3());
+      const targetHeight = 5.25;
+      const scale = targetHeight / Math.max(size.y, 0.001);
+      model.scale.setScalar(scale);
+      model.position.set(-center.x * scale, -bounds.min.y * scale, -center.z * scale);
+      model.traverse(o => {
+        if (o.isMesh) {
+          o.castShadow = true;
+          o.receiveShadow = true;
+          if (o.material) {
+            const mats = Array.isArray(o.material) ? o.material : [o.material];
+            mats.forEach(m => { m.side = THREE.DoubleSide; m.needsUpdate = true; });
+          }
+        }
+      });
+      torso.add(model);
+      // Hide only the fallback geometry after the replacement is safely attached.
+      torso.traverse(o => { if (o.isMesh && !model.getObjectById(o.id)) o.visible = false; });
+      SHARK.modelRoot = model;
+      SHARK.modelLoaded = true;
+    }, undefined, err => {
+      console.warn("Wendigo GLB could not be loaded; using procedural fallback.", err);
+    });
+  }
 }
 
 function restoreDealer() {   // the true ending deleted him piece by piece: restore the root and every mesh
@@ -2787,16 +2832,43 @@ async function islandEnter(bo) {
   table.visible=false;
   if(!SHARK.isl){
     const g=SHARK.isl=new THREE.Group();scene.add(g);
-    const mat=c=>std({color:c,roughness:.96,flatShading:true});
-    const ground=new THREE.Mesh(new THREE.CircleGeometry(34,64),mat(0x172018));ground.rotation.x=-Math.PI/2;ground.position.y=-.48;g.add(ground);
-    const slab=new THREE.Mesh(new THREE.BoxGeometry(13.4,.48,13.4),mat(0x343a38));slab.position.set(0,-.22,1.2);g.add(slab);
-    const top=new THREE.Mesh(new THREE.BoxGeometry(13.65,.12,13.65),mat(0x31412a));top.position.set(0,.08,1.2);g.add(top);
-    for(let i=0;i<24;i++){let a=i*2.399,r=9+(i%4)*2,x=Math.cos(a)*r,z=1.2+Math.sin(a)*r;let root=new THREE.Mesh(new THREE.CylinderGeometry(.14,.42,4+(i%3),6),mat(0x30271f));root.position.set(x,-.15,z);root.rotation.z=Math.cos(a)*.35;root.rotation.x=Math.sin(a)*.35;g.add(root);}
-    const bark=mat(0x211c18),leaf=mat(0x101c17);
-    for(let i=0;i<22;i++){let a=i*Math.PI*2/22,r=25,x=Math.cos(a)*r,z=1.2+Math.sin(a)*r,tr=new THREE.Mesh(new THREE.CylinderGeometry(.5,.9,18,7),bark),cr=new THREE.Mesh(new THREE.ConeGeometry(5,12,7),leaf);tr.position.set(x,8,z);cr.position.set(x,17,z);g.add(tr,cr);}
-    const moon=new THREE.PointLight(0xb7c9e8,2,70);moon.position.set(-5,17,1);g.add(moon);
+    const mat=c=>std({color:c,roughness:.98,flatShading:true});
+    const soil=mat(0x171b17), bark=mat(0x211c18), bark2=mat(0x30251e), canopy=mat(0x09120f),
+      moss=mat(0x253328), stone=mat(0x343a39), litter=mat(0x30251c);
+    // Sculpted forest floor with low-frequency elevation and a dark soil surface.
+    const groundGeo=new THREE.CircleGeometry(43,72), gp=groundGeo.attributes.position;
+    for(let i=0;i<gp.count;i++){const x=gp.getX(i),z=gp.getY(i),h=.20*Math.sin(x*.19+z*.13)+.12*Math.cos(z*.27-x*.11)+.07*Math.sin(x*.61)*Math.cos(z*.43);gp.setZ(i,h);}
+    groundGeo.computeVertexNormals();groundGeo.rotateX(-Math.PI/2);
+    const ground=new THREE.Mesh(groundGeo,soil);ground.position.y=-.34;ground.receiveShadow=true;g.add(ground);
+    // Mossy hummocks, stones and leaf litter around—not on—the playable board.
+    const rand=mulb(84129), lumpGeo=new THREE.SphereGeometry(1,9,6);
+    for(let i=0;i<100;i++){const a=rand()*Math.PI*2,r=11+rand()*29,x=Math.cos(a)*r,z=1.2+Math.sin(a)*r,s=.25+rand()*1.25;
+      const m=new THREE.Mesh(lumpGeo,i%3?moss:soil);m.position.set(x,-.20+rand()*.16,z);m.scale.set(s*1.8,s*.22,s);m.rotation.y=rand()*6.28;g.add(m);}
+    for(let i=0;i<42;i++){const a=rand()*Math.PI*2,r=13+rand()*27,s=.25+rand()*1.25;
+      const m=new THREE.Mesh(new THREE.DodecahedronGeometry(s,0),stone);m.position.set(Math.cos(a)*r,-.15+s*.12,1.2+Math.sin(a)*r);m.scale.y=.48;m.rotation.set(rand(),rand(),rand());m.castShadow=true;g.add(m);}
+    for(let i=0;i<85;i++){const a=rand()*Math.PI*2,r=10+rand()*30,s=.18+rand()*.55;
+      const m=new THREE.Mesh(new THREE.PlaneGeometry(s*1.8,s*.55),litter);m.rotation.set(-Math.PI/2+(rand()-.5)*.12,rand()*6.28,(rand()-.5)*.12);m.position.set(Math.cos(a)*r,-.08,1.2+Math.sin(a)*r);g.add(m);}
+    // Exposed roots radiate from the perimeter, kept outside the board footprint.
+    for(let i=0;i<34;i++){const a=rand()*Math.PI*2,r=17+rand()*11,len=3+rand()*7,x=Math.cos(a)*r,z=1.2+Math.sin(a)*r;
+      const cv=new THREE.CatmullRomCurve3([new THREE.Vector3(x,-.12,z),new THREE.Vector3(x-Math.cos(a)*len*.35,.02,z-Math.sin(a)*len*.35),new THREE.Vector3(x-Math.cos(a)*len,.18,z-Math.sin(a)*len)]);
+      const root=new THREE.Mesh(new THREE.TubeGeometry(cv,9,.12+rand()*.15,5,false),bark2);root.castShadow=true;g.add(root);}
+    // Dense irregular tree wall: staggered trunks with bent limbs and overlapping crowns.
+    const trunkGeo=new THREE.CylinderGeometry(.45,.9,19,7,3), branchGeo=new THREE.CylinderGeometry(.08,.22,1,5);
+    for(let i=0;i<48;i++){const a=rand()*Math.PI*2,r=30+rand()*9,x=Math.cos(a)*r,z=1.2+Math.sin(a)*r,h=16+rand()*12,rad=.55+rand()*.7;
+      const tr=new THREE.Mesh(trunkGeo,rand()>.5?bark:bark2);tr.position.set(x,h*.48,z);tr.scale.set(rad,h/19,rad);tr.rotation.z=(rand()-.5)*.16;tr.rotation.x=(rand()-.5)*.13;tr.castShadow=true;tr.receiveShadow=true;g.add(tr);
+      for(let b=0;b<3;b++){const dir=rand()*6.28, len=4+rand()*6, cv=new THREE.CatmullRomCurve3([new THREE.Vector3(x,h*.63,z),new THREE.Vector3(x+Math.cos(dir)*len*.5,h*.82,z+Math.sin(dir)*len*.5),new THREE.Vector3(x+Math.cos(dir)*len,h*.76-rand()*2,z+Math.sin(dir)*len)]);
+        const limb=new THREE.Mesh(new THREE.TubeGeometry(cv,7,.13,5),bark);limb.castShadow=true;g.add(limb);}
+      for(let c=0;c<4;c++){const crown=new THREE.Mesh(new THREE.IcosahedronGeometry(4+rand()*3,1),canopy);crown.position.set(x+(rand()-.5)*7,h+rand()*5,z+(rand()-.5)*7);crown.scale.y=.55+rand()*.5;crown.rotation.y=rand()*6.28;g.add(crown);}
+    }
+    const moon=new THREE.DirectionalLight(0x9aafd2,.48);moon.position.set(-18,34,22);g.add(moon);
+    const fill=new THREE.HemisphereLight(0x26334a,0x080b0b,.32);g.add(fill);
+    const mistMat=new THREE.MeshBasicMaterial({color:0x9aa8ad,transparent:true,opacity:.035,depthWrite:false,side:THREE.DoubleSide});
+    for(let i=0;i<8;i++){const fog=new THREE.Mesh(new THREE.PlaneGeometry(70,13),mistMat);fog.position.set((rand()-.5)*48,2+rand()*4,-22+i*7);fog.rotation.y=(rand()-.5)*.35;g.add(fog);}
+    // A broad low root-and-soil lip frames the board without crossing playable spaces.
+    const slab=new THREE.Mesh(new THREE.BoxGeometry(13.4,.48,13.4),stone);slab.position.set(0,-.22,1.2);g.add(slab);
+    const top=new THREE.Mesh(new THREE.BoxGeometry(13.65,.12,13.65),mat(0x263027));top.position.set(0,.08,1.2);g.add(top);
   }
-  SHARK.isl.visible=true;scene.background=new THREE.Color(0x080d0c);scene.fog=new THREE.Fog(0x080d0c,28,92);
+  SHARK.isl.visible=true;scene.background=new THREE.Color(0x05090b);scene.fog=new THREE.FogExp2(0x080d0c,.018);
   camera.far=180;camera.fov=55;camera.position.set(0,7.4,19.5);camera.lookAt(0,1.9,1.2);camera.updateProjectionMatrix();
   FIN.on=false;FIN.door=false;FIN.freeze=false;finDoor.visible=false;stage.classList.remove("frz");endSeq=false;lightsOut=false;endAnim=null;
   resetStage();WENDIGO_ACTIVE=true;SHARK.on=true;dealer3.position.set(0,-.55,-8.7);dealer3.scale.setScalar(1.05);dealer3.rotation.set(0,Math.PI,0);SHARK.rig.position.set(0,0,-8.7);SHARK.rig.rotation.set(0,0,0);SHARK.rig.scale.setScalar(1.0);
@@ -2809,7 +2881,9 @@ async function islandEnter(bo) {
 (function sharkLoop(t){
  requestAnimationFrame(sharkLoop);if(!SHARK.on||!SHARK.rig)return;
  if(IS.u<1){IS.u=clamp01((performance.now()-IS.t0)/IS.dur);if(IS.u>=1){handBusy=false;say(pick(LINES.start));}}
- if(SHARK.headPivot){SHARK.headPivot.rotation.x=-.025+.035*Math.sin(t*.0008);SHARK.headPivot.rotation.y=.045*Math.sin(t*.00047);}
+ if(SHARK.headPivot){SHARK.headPivot.rotation.x=-.045+.035*Math.sin(t*.0008);SHARK.headPivot.rotation.y=.045*Math.sin(t*.00047);}
+  if(SHARK.torso)SHARK.torso.scale.y=1+.006*Math.sin(t*.0011);
+  if(SHARK.legs)SHARK.legs.forEach(({leg,side})=>{leg.rotation.x=.012*Math.sin(t*.0008+side);});
  if(SHARK.arms)SHARK.arms.forEach(({shoulder,fore,side})=>{shoulder.rotation.x=-.04+.045*Math.sin(t*.0011+side*.8);fore.rotation.x=.025+.055*Math.sin(t*.0013+side);});
  if(SHARK.jaw)SHARK.jaw.rotation.x=.025+.025*Math.max(0,Math.sin(t*.0018));
 })(0);
