@@ -3052,34 +3052,22 @@ function secondGiant(){
 }
 function secondStartGame(){const e=secondOverlay();e.style.display='none';SECOND.phase='giant-game';FIN.freeze=false;WENDIGO_ACTIVE=false;SHARK.on=false;if(SHARK.rig)SHARK.rig.visible=false;if(SHARK.isl)SHARK.isl.visible=false;if(SECOND.giant)SECOND.giant.visible=true;dealer3.visible=false;scene.background=new THREE.Color(0x03030a);scene.fog=new THREE.Fog(0x03030a,35,110);document.querySelector('.panel.dealer b').textContent='THE SUN ANGEL';say('The heavens are watching. Your move.');stones.forEach(m=>{if(m)m.scale.setScalar(2.5);});}
 async function sharkWin(){ if(SECOND.phase!=="idle") return; SECOND.phase="wendigo-won"; say("The forest has chosen you."); stage.classList.add("shake"); thud(true); await wait(900); showOver(Game.state,"win"); }
-// Developer preview: skip Cabin gameplay, but play its Key ending and full forest walk.
-// The Wendigo board is left playable on the forest floor.
+// Single developer test command: simulate the state immediately after winning
+// the card game while holding the key, then run the normal Key finale.
 window.GOTOE_TEST = Object.freeze({
-  async startAfterCabin() {
-    if (window.__GOTOE_AFTER_CABIN_RUNNING) return "The post-Cabin sequence is already running.";
-    window.__GOTOE_AFTER_CABIN_RUNNING = true;
-    const waitFor = async (predicate, timeout = 30000) => {
-      const started = performance.now();
-      while (!predicate()) {
-        if (performance.now() - started > timeout) throw new Error("Timed out waiting for the next scene.");
-        await wait(100);
-      }
-    };
+  async afterKeyWin() {
+    if (window.__GOTOE_AFTER_KEY_WIN_RUNNING) return "The after-key-win test is already running.";
+    window.__GOTOE_AFTER_KEY_WIN_RUNNING = true;
     try {
-      await waitFor(() => ST.ready && renderer && scene && camera);
-      // Run the real Key finale and open its exit. finOpen() runs outsideRun(),
-      // which contains the complete forest walk, approach, and island entrance.
+      while (!ST.ready || !renderer || !scene || !camera) await wait(100);
+      Key.on = true;
       await finale();
-      await waitFor(() => FIN.door && finDoor.visible, 10000);
-      await finOpen();
-      // Let the Shark's entrance animation finish before handing control to the player.
-      await waitFor(() => SHARK.on && IS.u >= 1 && !handBusy, 25000);
-      return "Ready: Cabin gameplay skipped; Key ending, exit, forest walk, and Wendigo clearing completed. Play the forest-floor GoToe board. No leaderboard entry is made.";
+      return "After-key-win sequence started. Open the glowing exit to continue.";
     } catch (e) {
-      console.error("GoToe post-Cabin preview stopped:", e);
-      return "The sequence stopped. Check the browser console for the error.";
+      console.error("GoToe after-key-win test stopped:", e);
+      return "The test stopped. Check the browser console for the error.";
     } finally {
-      window.__GOTOE_AFTER_CABIN_RUNNING = false;
+      window.__GOTOE_AFTER_KEY_WIN_RUNNING = false;
     }
   }
 });
