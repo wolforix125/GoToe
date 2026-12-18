@@ -891,7 +891,8 @@ let blinkAt = 3000, blackoutUntil = 0, nextBeat = 2500, lightsOut = false, spotL
 function cellWorld(i) { const p = cellXY(i); return new THREE.Vector3(((p.x + 7.5) / BW - .5) * 9.6, .225, 1.2 + ((p.y + 7.5) / BW - .5) * 9.6); }
 const stoneG = new THREE.SphereGeometry(.36, 10, 6), stoneM = [null, std({ color: 0x0b0b10, roughness: .25, flatShading: true }), std({ color: 0xefe6cf, roughness: .5, flatShading: true })];
 let SK = 1, stones = [];   // SK: stone size (the 4x4 table has smaller cells, so smaller stones)
-const stoneY = () => SHARK.on ? .105 + .16 * SK : .225 + .16 * SK;
+let WENDIGO_ACTIVE = false; // declared before initial stone creation; avoids reading SHARK in its temporal dead zone
+const stoneY = () => WENDIGO_ACTIVE ? .105 + .16 * SK : .225 + .16 * SK;
 function buildStones() {
   stones.forEach(m => scene.remove(m)); SK = GN === 4 ? .6 : 1;
   stones = Array.from({ length: NC }, (_, i) => { const m = new THREE.Mesh(stoneG, stoneM[1]), w = cellWorld(i);
@@ -2657,7 +2658,7 @@ async function islandEnter(bo) {
   SHARK.isl.visible=true;scene.background=new THREE.Color(0x080d0c);scene.fog=new THREE.Fog(0x080d0c,28,92);
   camera.far=180;camera.fov=55;camera.position.set(0,7.4,19.5);camera.lookAt(0,1.9,1.2);camera.updateProjectionMatrix();
   FIN.on=false;FIN.door=false;FIN.freeze=false;finDoor.visible=false;stage.classList.remove("frz");endSeq=false;lightsOut=false;endAnim=null;
-  resetStage();SHARK.on=true;dealer3.position.set(0,-.55,-8.7);dealer3.scale.setScalar(1.05);dealer3.rotation.set(0,Math.PI,0);SHARK.rig.position.set(0,0,-8.7);SHARK.rig.rotation.set(0,0,0);SHARK.rig.scale.setScalar(1.0);
+  resetStage();WENDIGO_ACTIVE=true;SHARK.on=true;dealer3.position.set(0,-.55,-8.7);dealer3.scale.setScalar(1.05);dealer3.rotation.set(0,Math.PI,0);SHARK.rig.position.set(0,0,-8.7);SHARK.rig.rotation.set(0,0,0);SHARK.rig.scale.setScalar(1.0);
   dealer3.children.forEach(o=>{if(o!==SHARK.rig)o.visible=false;});
   Object.assign(LINES,SHARK_LINES);document.querySelector(".panel.dealer b").textContent="THE WENDIGO";$("say").textContent="";
   table.visible=false;boardMesh.position.set(0,.105,1.2);bellG.position.set(6.6,-.05,1.4);
@@ -2821,7 +2822,7 @@ function secondGiant(){
  }
  SECOND.giant.visible=true;FIN.freeze=true;camera.position.set(0,14.5,18);camera.lookAt(0,5,-24);renderer.render(scene,camera);
 }
-function secondStartGame(){const e=secondOverlay();e.style.display='none';SECOND.phase='giant-game';FIN.freeze=false;SHARK.on=false;if(SHARK.rig)SHARK.rig.visible=false;if(SHARK.isl)SHARK.isl.visible=false;if(SECOND.giant)SECOND.giant.visible=true;dealer3.visible=false;scene.background=new THREE.Color(0x03030a);scene.fog=new THREE.Fog(0x03030a,35,110);document.querySelector('.panel.dealer b').textContent='THE SUN ANGEL';say('The heavens are watching. Your move.');stones.forEach(m=>{if(m)m.scale.setScalar(2.5);});}
+function secondStartGame(){const e=secondOverlay();e.style.display='none';SECOND.phase='giant-game';FIN.freeze=false;WENDIGO_ACTIVE=false;SHARK.on=false;if(SHARK.rig)SHARK.rig.visible=false;if(SHARK.isl)SHARK.isl.visible=false;if(SECOND.giant)SECOND.giant.visible=true;dealer3.visible=false;scene.background=new THREE.Color(0x03030a);scene.fog=new THREE.Fog(0x03030a,35,110);document.querySelector('.panel.dealer b').textContent='THE SUN ANGEL';say('The heavens are watching. Your move.');stones.forEach(m=>{if(m)m.scale.setScalar(2.5);});}
 async function sharkWin(){ if(SECOND.phase!=="idle") return; SECOND.phase="wendigo-won"; say("The forest has chosen you."); stage.classList.add("shake"); thud(true); await wait(900); showOver(Game.state,"win"); }
 // Developer preview: skip Cabin gameplay, but play its Key ending and full forest walk.
 // The Wendigo board is left playable on the forest floor.
