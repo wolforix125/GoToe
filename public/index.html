@@ -1543,7 +1543,7 @@ function frame3d(t) {
     // the forest fade must reveal the board from its normal playable viewpoint.
     if (wk < 1) walkCam(np, wk);
     if (DF.on && DF.cp) dfCamera(np, lt);
-    const vbOn = wk >= 1 && !over && !DF.on && !DF.screen && IS.u >= 1; if (vbOn !== viewBtnOn) { viewBtnOn = vbOn; $("viewBtn").style.display = vbOn ? "block" : "none"; if (!vbOn) { topView = false; $("viewBtn").textContent = "TOP VIEW [T]"; } }
+    const vbOn = wk >= 1 && !over && !DF.on && !DF.screen; if (vbOn !== viewBtnOn) { viewBtnOn = vbOn; $("viewBtn").style.display = vbOn ? "block" : "none"; if (!vbOn) { topView = false; $("viewBtn").textContent = "TOP VIEW [T]"; } }
     topK += ((topView && vbOn ? 1 : 0) - topK) * (1 - Math.exp(-dtF * 6));
     if (topK > .002) {   // top-down: straight above the board, board's far edge (the dealer's side) at the top of the screen
       const dTop = 5.8 / (Math.tan(31 * Math.PI / 180) * Math.min(1, camera.aspect));
