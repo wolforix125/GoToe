@@ -2312,12 +2312,12 @@ function buildTerrain() {
   for (let i = 0; i < n; i++) { const x = p.getX(i), z = p.getZ(i) + 100; p.setXYZ(i, x, terrainH(x, z), z); }
   g.computeVertexNormals(); const nr = g.attributes.normal;
   for (let i = 0; i < n; i++) { const ny = nr.getY(i), x = p.getX(i), z = p.getZ(i), nz = fbm(x * .05, z * .05, 3);
-    const c = _mix(_mix(SNOW, SNOWB, nz * 1.1), _mix(_rgb(0x39424f), _rgb(0x5d6877), nz), sstep(.84, .5, ny)); col[i * 3] = c[0]; col[i * 3 + 1] = c[1]; col[i * 3 + 2] = c[2]; }
+    const c = _mix(_mix(_rgb(0x171f1d), _rgb(0x29352f), nz * .9), _mix(_rgb(0x34443f), _rgb(0x59645b), nz), sstep(.84, .5, ny)); col[i * 3] = c[0]; col[i * 3 + 1] = c[1]; col[i * 3 + 2] = c[2]; }
   g.setAttribute("color", new THREE.BufferAttribute(col, 3));
   return new THREE.Mesh(g, new THREE.MeshLambertMaterial({ vertexColors: true }));
 }
 function scatter(geo, pts, tint) {
-  const mat = new THREE.MeshLambertMaterial({ vertexColors: true }), im = new THREE.InstancedMesh(geo, mat, pts.length), m = new THREE.Matrix4(), q = new THREE.Quaternion(), e = new THREE.Euler(), p = new THREE.Vector3(), s = new THREE.Vector3(), c = new THREE.Color();
+  const mat = new THREE.MeshLambertMaterial({ vertexColors: true }); if(tint) mat.color.set(tint); const im = new THREE.InstancedMesh(geo, mat, pts.length), m = new THREE.Matrix4(), q = new THREE.Quaternion(), e = new THREE.Euler(), p = new THREE.Vector3(), s = new THREE.Vector3(), c = new THREE.Color();
   pts.forEach((o, i) => { q.setFromEuler(e.set(o.tx, o.r, o.tz)); p.set(o.x, o.y, o.z); s.set(o.s * o.w, o.s, o.s * o.w); m.compose(p, q, s); im.setMatrixAt(i, m); c.setRGB(o.c, o.c, Math.min(1, o.c + .04)); im.setColorAt(i, c); });
   im.frustumCulled = false; im.instanceMatrix.needsUpdate = true; if (im.instanceColor) im.instanceColor.needsUpdate = true; return im;
 }
@@ -2365,8 +2365,8 @@ function cabinOutside(scene) {   // the cabin seen from outside: 112 x 112 footp
 }
 function buildOut() {
   if (OUT.built) return; OUT.built = true;
-  const sc = OUT.scene = new THREE.Scene(), fogC = 0x02040a; sc.background = new THREE.Color(fogC); sc.fog = new THREE.FogExp2(fogC, .0028);
-  sc.add(new THREE.HemisphereLight(0x26334d, 0x080b12, .42)); const sun = new THREE.DirectionalLight(0x8292b7, .28); sun.position.set(-220, 180, 130); sc.add(sun);
+  const sc = OUT.scene = new THREE.Scene(), fogC = 0x07121a; sc.background = new THREE.Color(fogC); sc.fog = new THREE.FogExp2(fogC, .0085);
+  sc.add(new THREE.HemisphereLight(0x456577, 0x101b19, .58)); const sun = new THREE.DirectionalLight(0x8aa7b4, .34); sun.position.set(-220, 180, 130); sc.add(sun);
   // A deep, star-filled sky; the forest silhouettes swallow the horizon.
   { const starP = [], sr = mulb(77123); for (let i=0;i<5200;i++) { const a=sr()*Math.PI*2, y=18+sr()*260, r=900+sr()*700; starP.push(Math.cos(a)*r,y,Math.sin(a)*r); }
     const sg = new THREE.BufferGeometry(); sg.setAttribute("position",new THREE.Float32BufferAttribute(starP,3));
@@ -2407,9 +2407,9 @@ function buildOut() {
       if (rndTree() > .18) addTree(farTrees, 55 + rndTree() * 42, 2.1);
     }
   }
-  sc.add(scatter(pineGeo(11, LOWPOW ? 1 : 2), nearTrees));
-  sc.add(scatter(pineGeo(23, 1), midTrees));
-  sc.add(scatter(pineGeo(37, 0), farTrees));
+  sc.add(scatter(rainHi(), nearTrees, 0x71877e));
+  sc.add(scatter(rainHi(), midTrees, 0x526a63));
+  sc.add(scatter(rainHi(), farTrees, 0x3d5554));
   OUT.cabin = cabinOutside(sc);
   // blizzard: flakes are fixed in the world and tiled round the camera, so speed turns them into streaks
   const SN = LOWPOW ? 2200 : 4600, B = OUT.box = new THREE.Vector3(240, 150, 240), base = OUT.snowBase = new Float32Array(SN * 3), pos = new Float32Array(SN * 3);
@@ -2431,6 +2431,20 @@ function outAudioStart() {
 }
 function outWind(level, freq) { if (!outAud) return; try { const t = actx.currentTime; outAud.g.gain.setTargetAtTime(level, t, .2); outAud.bp.frequency.setTargetAtTime(freq, t, .2); } catch (e) {} }
 function outStopAudio() { if (!outAud) return; const a = outAud; outAud = null; try { a.g.gain.setTargetAtTime(0, actx.currentTime, .3); setTimeout(() => { try { a.src.stop(); } catch (e) {} }, 1500); } catch (e) {} }
+
+function buildChaseHands() {
+  if (OUT.hands) return OUT.hands;
+  const g = new THREE.Group(), skin = new THREE.MeshStandardMaterial({ color: 0x80675a, roughness: .92 }), dark = new THREE.MeshStandardMaterial({ color: 0x292b2a, roughness: 1 });
+  const limb = (a,b,r1,r2,mat) => { const d = new THREE.Vector3().subVectors(b,a), m = new THREE.Mesh(new THREE.CylinderGeometry(r2,r1,d.length(),7),mat); m.position.copy(a).add(b).multiplyScalar(.5); m.quaternion.setFromUnitVectors(new THREE.Vector3(0,1,0),d.normalize()); g.add(m); return m; };
+  for (const side of [-1,1]) {
+    const shoulder = new THREE.Vector3(side*.48,-.48,-.72), wrist = new THREE.Vector3(side*.36,-.30,-1.02), palm = new THREE.Vector3(side*.34,-.28,-1.12);
+    limb(shoulder,wrist,.105,.075,dark);
+    const hand = new THREE.Mesh(new THREE.SphereGeometry(.09,8,6),skin); hand.position.copy(palm); hand.scale.set(.72,.52,1.25); g.add(hand);
+    for(let i=0;i<4;i++){const x=side*.34+(i-1.5)*.035; limb(new THREE.Vector3(x,-.29,-1.17),new THREE.Vector3(x+side*.012,-.36-(i===1||i===2?.025:0),-1.25),.018,.012,skin);}
+    limb(new THREE.Vector3(side*.27,-.28,-1.12),new THREE.Vector3(side*.22,-.34,-1.19),.022,.014,skin);
+  }
+  g.visible=false; camera.add(g); OUT.hands=g; return g;
+}
 function outBurst(freq, dur, vol, Q) {
   if (!outAud) return; try { const A = actx, s = A.createBufferSource(), f = A.createBiquadFilter(), g = A.createGain(), t = A.currentTime; s.buffer = outAud.buf; f.type = "bandpass"; f.frequency.value = freq; f.Q.value = Q || 1;
     g.gain.setValueAtTime(vol, t); g.gain.exponentialRampToValueAtTime(.001, t + dur); s.connect(f); f.connect(g); g.connect(A.destination); s.start(t, Math.random()); s.stop(t + dur + .05); } catch (e) {}
@@ -2445,16 +2459,17 @@ function outFrame(t) {
     const v = OUT.v = (4.4 + 2.1 * sstep(0, 22, T) + .35 * Math.sin(T*1.7)) * 1.75; OUT.z += v * dt;
     const z = OUT.z, x = pathX(z), ph = OUT.ph += v * dt * Math.PI / 3.8, k = Math.floor(ph / Math.PI);
     if (k > OUT.step) { OUT.step = k; crunch(); if (k % 2 === 0) breathe(.05 + .06 * sstep(0, 10, T)); }
-    const intensity=sstep(4,26,T), bob=Math.abs(Math.sin(ph*1.55))*(.12+.10*intensity);
-    const y = terrainH(x, z) + EYEO + bob + Math.sin(ph*.72)*.045;
+    const intensity=sstep(1.5,5.5,T), bob=Math.abs(Math.sin(ph*1.55))*(.18+.16*intensity);
+    const y = terrainH(x, z) + EYEO + bob + Math.sin(ph*.72)*.065;
     OUT.px = x; OUT.py = y; OUT.pz = z;
-    // The player keeps facing forward for the entire walk. Only a small vertical head bob remains.
-    camera.position.set(x + Math.sin(T*2.1)*(.025+.045*intensity), y, z);
-    camera.rotation.set(-.025 + Math.sin(ph*1.1)*.012, Math.PI + Math.sin(T*1.35)*.012, Math.sin(ph*.5)*.006, "YXZ");
+    // First-person sprint: strong footfall bounce, lateral sway and a little panic in the look.
+    camera.position.set(x + Math.sin(ph*.78)*(.035+.11*intensity), y, z);
+    camera.rotation.set(-.035 + Math.sin(ph*1.1)*(.012+.022*intensity), Math.PI + Math.sin(T*2.7)*(.012+.035*intensity), Math.sin(ph*.5)*(.008+.025*intensity), "YXZ");
+    if(OUT.hands){ OUT.hands.visible=true; OUT.hands.position.x=Math.sin(ph*1.55)*.035; OUT.hands.position.y=Math.abs(Math.sin(ph*1.55))*.055; OUT.hands.rotation.z=Math.sin(ph*1.55)*.055; }
     // The same rig leads the player through the trees: it crosses the trail,
     // pauses ahead, then moves deeper into the forest without teleporting.
     if(SHARK.rig){
-      const phase=T, gap=19-7*sstep(8,27,T)+Math.sin(phase*.8)*2.8, wz=z+gap, wx=pathX(wz)+Math.sin(phase*.71)*3.8;
+      const phase=T, gap=17-10*sstep(3,13,T)+Math.sin(phase*1.15)*2.2, wz=z+gap, wx=pathX(wz)+Math.sin(phase*.95)*4.6;
       SHARK.rig.position.set(wx,terrainH(wx,wz)+1.55,wz);
       SHARK.rig.rotation.set(.025*Math.sin(phase*4),Math.PI+Math.sin(phase*.65)*.12,.025*Math.sin(phase*2.1));
       SHARK.rig.scale.setScalar(1.0);
@@ -2468,7 +2483,7 @@ function outFrame(t) {
       if(SHARK.torso)SHARK.torso.position.y=.10*Math.sin(phase*9.6);
       if(SHARK.headPivot){SHARK.headPivot.rotation.y=.14*Math.sin(phase*.95);SHARK.headPivot.rotation.x=-.10+.045*Math.sin(phase*4.8);}
     }
-    camera.fov = 62 + 5 * sstep(8, 24, T); camera.updateProjectionMatrix(); outWind(.035 + .11 * sstep(0, 24, T), 210 + 260 * sstep(0, 24, T));
+    camera.fov = 70 + 9 * sstep(2, 12, T); camera.updateProjectionMatrix(); outWind(.07 + .22 * sstep(0, 12, T), 260 + 420 * sstep(0, 12, T));
     if(intensity>.15 && Math.floor(T*2.2)!==OUT.shakeStep){OUT.shakeStep=Math.floor(T*2.2);crunch();}
     if (z >= ZC - 12) { OUT.mode = "land"; OUT.fT = 0; OUT.scene.fog.density = .006; const r = OUT.resolve; OUT.resolve = null; if (r) r(); }
   } else if (OUT.mode === "fall") {
@@ -2490,18 +2505,19 @@ function outFrame(t) {
 }
 async function outsideRun(bo) {
   buildOut();
+  OUT.scene.add(camera);
   if(!SHARK.built) sharkify();
   if(SHARK.rig.parent) SHARK.rig.parent.remove(SHARK.rig);
   OUT.scene.add(SHARK.rig); SHARK.rig.visible=true;
   $("hud").style.display = "none"; $("viewBtn").style.display = "none"; $("inv").style.display = "none";
   camera.far = 2200; camera.fov = 66; camera.updateProjectionMatrix();
   OUT.yawS = undefined; Object.assign(OUT, { T: 0, last: 0, mode: "walk", z: -3, v: 0, ph: 0, step: -1, fT: 0, yaw: Math.PI, shakeStep:-1 });
-  OUT.scene.fog.density = .0028; if (OUT.snow) OUT.snow.visible = false; if (OUT.smoke) OUT.smoke.visible = false; phase = "out"; $("outFx").classList.add("on"); outAudioStart();
+  OUT.scene.fog.density = .0085; if (OUT.snow) OUT.snow.visible = false; if (buildChaseHands()) OUT.hands.visible = true; if (OUT.smoke) OUT.smoke.visible = false; phase = "out"; $("outFx").classList.add("on"); outAudioStart();
   await wait(150); bo.style.background = "#000"; bo.style.transition = "opacity 1.8s"; bo.classList.remove("on");   // reveal the forest only after its scene is ready
   await new Promise(r => { OUT.resolve = r; });
   // The walk disappears into the trees; no cliff jump or impact, only a slow fade.
   bo.style.transition = "opacity 3.8s"; bo.classList.add("on"); bo.style.background = "#000";
-  $("outFx").classList.remove("on"); outStopAudio(); OUT.mode = "done"; await wait(3900);
+  $("outFx").classList.remove("on"); outStopAudio(); OUT.mode = "done"; if(OUT.hands) OUT.hands.visible=false; await wait(3900); OUT.scene.remove(camera); scene.add(camera);
   const line = txt => { bo.innerHTML = txt ? '<div id="fallTxt" style="position:absolute;inset:0;display:flex;align-items:center;justify-content:center;color:#d6deea;font-size:14px;letter-spacing:.22em;text-align:center;padding:24px;line-height:2.2;opacity:0;transition:opacity 1.3s">' + txt + '</div>' : ""; setTimeout(() => { const e = $("fallTxt"); if (e) e.style.opacity = 1; }, 40); };
   await wait(1600); line("YOU STAYED THERE FOR A LONG TIME."); await wait(4300); line(""); await wait(900);
   line("THE SNOW TURNED TO SALT."); await wait(3900); line(""); await wait(700);
