@@ -69,3 +69,9 @@ If you change moves, check legality: the cell must be in the forced section (pos
 - KEY (card room) still persists (`goToeKey`). With the key: WIN = the true ending; LOSE = everything resets (`resetAll()`: this device + your own global leaderboard rows via the `reset-progress` edge function, and that lost game is not recorded). The RESET card does the same.
 - "Global reset" = the player's OWN games only (other players are untouched). Deploy `supabase/functions/reset-progress/index.ts` (DEPLOY.md 3d).
 - index-test.html skips the server reset (console log only) so testing never wipes your real leaderboard row.
+
+
+## Update: first-person gun prop
+- Added a procedural low-poly sidearm to the existing first-person forest hand rig. It is visible during the outdoor sequence and does not replace the hand animation.
+- The supplied Wendigo GLB is no longer loaded; the in-code procedural Wendigo remains active.
+- This update adds the visible gun prop only; the wall-lock/key pickup interaction and firing/deer sequence are not yet wired into gameplay.

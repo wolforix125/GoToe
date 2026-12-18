@@ -2443,6 +2443,36 @@ function buildChaseHands() {
     for(let i=0;i<4;i++){const x=side*.34+(i-1.5)*.035; limb(new THREE.Vector3(x,-.29,-1.17),new THREE.Vector3(x+side*.012,-.36-(i===1||i===2?.025:0),-1.25),.018,.012,skin);}
     limb(new THREE.Vector3(side*.27,-.28,-1.12),new THREE.Vector3(side*.22,-.34,-1.19),.022,.014,skin);
   }
+
+  // First-person stylized double-barrel shotgun prop. This is a fictional,
+  // non-functional game model attached to the existing hand rig.
+  const gun = new THREE.Group();
+  const steel = new THREE.MeshStandardMaterial({color:0x252a2d,roughness:.34,metalness:.78});
+  const edge = new THREE.MeshStandardMaterial({color:0x777d7d,roughness:.28,metalness:.78});
+  const wood = new THREE.MeshStandardMaterial({color:0x49301e,roughness:.88});
+  const darkMetal = new THREE.MeshStandardMaterial({color:0x101315,roughness:.52,metalness:.55});
+  const part=(geo,mat,pos,scale,rot)=>{const m=new THREE.Mesh(geo,mat);m.position.set(...pos);if(scale)m.scale.set(...scale);if(rot)m.rotation.set(...rot);m.castShadow=true;gun.add(m);return m;};
+  // Twin barrel silhouette, aligned toward the camera's -Z viewing direction.
+  part(new THREE.BoxGeometry(.245,.115,.92),steel,[.36,-.205,-1.62]);
+  part(new THREE.BoxGeometry(.255,.035,.86),edge,[.36,-.137,-1.62]);
+  for (const dx of [-.062,.062]) {
+    part(new THREE.CylinderGeometry(.032,.032,.78,12),darkMetal,[.36+dx,-.205,-1.72],[1,1,1],[Math.PI/2,0,0]);
+    part(new THREE.CylinderGeometry(.038,.038,.025,12),edge,[.36+dx,-.205,-2.115],[1,1,1],[Math.PI/2,0,0]);
+  }
+  // Wooden fore-end, shoulder stock, and grip give the prop a clear shotgun profile.
+  part(new THREE.BoxGeometry(.29,.145,.34),wood,[.36,-.31,-1.43]);
+  part(new THREE.BoxGeometry(.205,.19,.43),wood,[.36,-.235,-1.12],[1,1,1],[.08,0,0]);
+  part(new THREE.BoxGeometry(.19,.28,.25),wood,[.36,-.49,-1.20],[1,1,1],[.20,0,-.10]);
+  part(new THREE.BoxGeometry(.22,.075,.29),wood,[.36,-.55,-.99],[1,1,1],[0,0,-.08]);
+  // Simple receiver, top rib, bead sight, and trigger guard: visual-only detailing.
+  part(new THREE.BoxGeometry(.255,.19,.34),steel,[.36,-.255,-1.28]);
+  part(new THREE.BoxGeometry(.035,.025,.78),edge,[.36,-.128,-1.69]);
+  part(new THREE.SphereGeometry(.025,8,6),edge,[.36,-.105,-2.02]);
+  const guard=new THREE.Mesh(new THREE.TorusGeometry(.085,.012,6,16,Math.PI),edge);
+  guard.position.set(.36,-.365,-1.25);guard.rotation.set(Math.PI/2,0,Math.PI);gun.add(guard);
+  part(new THREE.BoxGeometry(.025,.09,.035),darkMetal,[.36,-.36,-1.29],[1,1,1],[.18,0,0]);
+  gun.position.set(0,0,0); g.add(gun); OUT.gun=gun;
+
   g.visible=false; camera.add(g); OUT.hands=g; return g;
 }
 function outBurst(freq, dur, vol, Q) {
@@ -2753,41 +2783,8 @@ function sharkify() {
   SHARK.base={position:dealer3.position.clone(),scale:1};
   SHARK.jaw.rotation.x=.035;
 
-  // Load the supplied production Wendigo model into the existing, shared rig.
-  // The procedural meshes remain available as a fallback if the GLB cannot load.
-  if (!SHARK.modelRequested && THREE.GLTFLoader) {
-    SHARK.modelRequested = true;
-    const loader = new THREE.GLTFLoader();
-    loader.load("assets/wendigo.glb", gltf => {
-      const model = gltf.scene;
-      model.name = "Wendigo_GLB_Visual";
-      model.updateMatrixWorld(true);
-      const bounds = new THREE.Box3().setFromObject(model);
-      const size = bounds.getSize(new THREE.Vector3());
-      const center = bounds.getCenter(new THREE.Vector3());
-      const targetHeight = 5.25;
-      const scale = targetHeight / Math.max(size.y, 0.001);
-      model.scale.setScalar(scale);
-      model.position.set(-center.x * scale, -bounds.min.y * scale, -center.z * scale);
-      model.traverse(o => {
-        if (o.isMesh) {
-          o.castShadow = true;
-          o.receiveShadow = true;
-          if (o.material) {
-            const mats = Array.isArray(o.material) ? o.material : [o.material];
-            mats.forEach(m => { m.side = THREE.DoubleSide; m.needsUpdate = true; });
-          }
-        }
-      });
-      torso.add(model);
-      // Hide only the fallback geometry after the replacement is safely attached.
-      torso.traverse(o => { if (o.isMesh && !model.getObjectById(o.id)) o.visible = false; });
-      SHARK.modelRoot = model;
-      SHARK.modelLoaded = true;
-    }, undefined, err => {
-      console.warn("Wendigo GLB could not be loaded; using procedural fallback.", err);
-    });
-  }
+  // The Wendigo remains the in-code procedural character; no supplied GLB is loaded.
+
 }
 
 function restoreDealer() {   // the true ending deleted him piece by piece: restore the root and every mesh
