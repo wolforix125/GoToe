@@ -2503,91 +2503,232 @@ async function outsideRun(bo) {
 }
 /* ---------- THE WENDIGO'S FOREST CLEARING ---------- */
 const SHARK_LINES = {
-  start: ["You followed. Good.", "The forest is quiet now. Your turn.", "I have waited beneath these trees for a long time."],
-  start4: ["A larger game. The roots remember."],
-  bot: ["Fresh stones. I like them fresh.", "I smell a mistake.", "Keep swimming. It will not help.", "Every move you make sends ripples.", "Blood in the water. Yours, I think.", "I have all the tide in the world."],
-  pass: ["You pass. A shark never stops moving.", "Out of nerve already?", "Do not stop swimming."],
-  win: ["Thank you for playing. I was hungry.", "So close. They always are.", "The sea keeps what it wins."],
-  lose: ["...Impossible.", "Beginner's luck. The tide turns.", "Again. Sit down."],
-  draw: ["Nothing. We both stay on the island."],
-  dpass: ["I ring the bell. Your move... or your end.", "Nothing left worth biting. Pass, and we are done.", "The tide is going out. So are you."],
-  cap: ["Your stones are mine now.", "Surrounded. Entirely. Like you.", "Another prisoner for the deep.", "Chum."],
-  full: ["The board is full. Ring the bell.", "No more room. The bell is yours."],
-  beaten: ["I am ahead now. That is as far as you go.", "You blinked. Sharks do not."],
-  bell: ["The bell. Leaving already? Swim, then.", "Count them, then."],
-  sweep: ["Everything cut off, goes under.", "Look how many are gone."]
+  start: ["You followed the tracks. Good.", "The forest has gone quiet. Your move.", "I have watched this clearing for a very long time."],
+  start4: ["A larger game. The roots remember every step."],
+  bot: ["I heard that stone touch the wood.", "You are leaving gaps. The roots will find them.", "The branches are closer than they look.", "Every path through these woods ends somewhere.", "Do not look behind you. I am still here.", "The forest has all the time in the world."],
+  pass: ["Even the forest waits for your next move.", "Nothing to say? The trees are listening.", "A pause will not make the shadows leave."],
+  win: ["The forest keeps what it finds.", "Your path ends beneath these branches.", "The roots will remember this game."],
+  lose: ["You found your way through the dark.", "The woods have not claimed you yet.", "Again, then. The night is young."],
+  draw: ["No winner. The forest keeps us both."],
+  dpass: ["The bell sounds different beneath the trees.", "Nothing moves. Even the branches are still.", "One last choice. Make it carefully."],
+  cap: ["One by one, the stones disappear.", "The roots close around every mistake.", "You left that group alone in the dark.", "The forest takes what is abandoned."],
+  full: ["The board is full. Ring the bell.", "There is no room left. The bell is yours."],
+  beaten: ["I can see the whole board. Can you?", "You have wandered too far from safety."],
+  bell: ["The bell. Does the sound reach the trees?", "Count them carefully."],
+  sweep: ["The shadows swallow every isolated stone.", "Look at all the ground you lost."]
 };
 function sharkify() {
   if (SHARK.built) return; SHARK.built = true;
-  // One persistent Wendigo rig: the same hierarchy is retained from the forest
-  // reveal into the playable clearing. All limbs are articulated from pivots.
-  const fur = std({color:0x100f12,roughness:.98,flatShading:true});
-  const fur2 = std({color:0x242126,roughness:1,flatShading:true});
-  const bone = std({color:0xc9c2ad,roughness:.82,flatShading:true});
-  const boneHi = std({color:0xe5ddc8,roughness:.56});
-  const socket = std({color:0x030204,roughness:.22,emissive:0x190b08,emissiveIntensity:.8});
-  const ember = std({color:0xff5b28,roughness:.2,emissive:0xff2600,emissiveIntensity:1.7});
-  const claw = std({color:0x080709,roughness:.28,metalness:.18});
-  const rig = SHARK.rig = new THREE.Group(); dealer3.add(rig); rig.scale.setScalar(1.0);
+  // Detailed, single-piece Wendigo character. This hierarchy is reused for the
+  // forest reveal, the clearing and the encounter animation; it is never swapped.
+  const rig = SHARK.rig = new THREE.Group(); dealer3.add(rig);
   const torso = SHARK.torso = new THREE.Group(); rig.add(torso);
-  const add=(parent,geo,mat,pos,sc,rot)=>{const m=new THREE.Mesh(geo,mat);m.position.set(...pos);if(sc)m.scale.set(...sc);if(rot)m.rotation.set(...rot);m.castShadow=true;m.receiveShadow=true;parent.add(m);return m;};
-  const link=(parent,a,b,r1,r2,mat)=>{const A=new THREE.Vector3(...a),B=new THREE.Vector3(...b),d=B.clone().sub(A),m=new THREE.Mesh(new THREE.CylinderGeometry(r2,r1,d.length(),9,2),mat);m.position.copy(A).add(B).multiplyScalar(.5);m.quaternion.setFromUnitVectors(new THREE.Vector3(0,1,0),d.normalize());m.castShadow=true;parent.add(m);return m;};
-  add(torso,new THREE.SphereGeometry(1,18,14),fur,[0,2.25,0],[.88,1.55,.55]);
-  add(torso,new THREE.CylinderGeometry(.42,.7,1.7,10),fur2,[0,3.55,0],[1,1,1],[.12,0,0]);
-  // exposed rib cage and collar bones
-  for(let i=0;i<5;i++){const y=2.15+i*.43, w=.66-i*.055; const rib=add(torso,new THREE.TorusGeometry(w,.075,6,18,Math.PI),bone,[0,y,.43],[1,.72,1],[0,0,Math.PI]);}
-  link(torso,[-.72,3.55,.2],[0,3.82,.48],.12,.1,boneHi);link(torso,[.72,3.55,.2],[0,3.82,.48],.12,.1,boneHi);
-  const head=SHARK.headPivot=new THREE.Group();head.position.set(0,4.35,.05);torso.add(head);
-  add(head,new THREE.SphereGeometry(.83,20,16),bone,[0,0,.25],[.72,1.05,.72]);
-  add(head,new THREE.ConeGeometry(.42,1.05,7),boneHi,[0,-.55,.83],[.8,1,.75],[Math.PI,0,0]);
-  add(head,new THREE.BoxGeometry(.78,.28,.7),bone,[0,-.38,.8],[1,1,1]);
-  // muzzle, jaw and individually visible teeth
-  const jaw=SHARK.jaw=new THREE.Group();jaw.position.set(0,-.5,.9);head.add(jaw);
-  add(jaw,new THREE.BoxGeometry(.64,.18,.72),bone,[0,-.12,.15],[1,1,1]);
-  for(let side of [-1,1]) for(let i=0;i<4;i++) add(jaw,new THREE.ConeGeometry(.055,.2,5),boneHi,[side*(.13+i*.08),-.03,.38-i*.12],[1,1,1],[Math.PI,0,0]);
-  for(let side of [-1,1]){
-    add(head,new THREE.SphereGeometry(.22,12,10),socket,[side*.43,.15,.78],[1,.8,.42]);
-    add(head,new THREE.SphereGeometry(.075,10,8),ember,[side*.43,.15,1.12]);
-    add(head,new THREE.SphereGeometry(.12,12,10),socket,[side*.19,-.18,1.02],[.8,.65,.5]);
+  const rnd = (a,b) => a + Math.random() * (b-a);
+  const add = (parent, geo, mat, pos, sc, rot) => {
+    const m = new THREE.Mesh(geo,mat); m.position.set(pos[0],pos[1],pos[2]);
+    if(sc)m.scale.set(sc[0],sc[1],sc[2]); if(rot)m.rotation.set(rot[0],rot[1],rot[2]);
+    m.castShadow=true; m.receiveShadow=true; parent.add(m); return m;
+  };
+  const noiseMap = (base, palette, count, fibers=false) => {
+    const c=document.createElement('canvas'); c.width=c.height=256; const x=c.getContext('2d');
+    x.fillStyle=base; x.fillRect(0,0,256,256);
+    for(let i=0;i<count;i++){
+      const col=palette[(Math.random()*palette.length)|0]; x.strokeStyle=col; x.fillStyle=col;
+      if(fibers){x.globalAlpha=rnd(.12,.48);x.lineWidth=rnd(.35,1.5);x.beginPath();const xx=rnd(0,256),yy=rnd(0,256);x.moveTo(xx,yy);x.quadraticCurveTo(xx+rnd(-8,8),yy+rnd(2,18),xx+rnd(-5,5),yy+rnd(8,30));x.stroke();}
+      else{x.globalAlpha=rnd(.08,.3);const r=rnd(1,7);x.beginPath();x.ellipse(rnd(0,256),rnd(0,256),r,r*rnd(.25,1.4),rnd(0,3),0,Math.PI*2);x.fill();}
+    }
+    x.globalAlpha=1; const t=new THREE.CanvasTexture(c); t.wrapS=t.wrapT=THREE.RepeatWrapping; t.repeat.set(2,2); t.encoding=THREE.sRGBEncoding; return t;
+  };
+  const furTex=noiseMap('#30231d',['#100d0b','#49372c','#67503b','#211714','#806447'],1500,true);
+  const furDarkTex=noiseMap('#211916',['#0c0908','#382921','#4c3728','#17110f'],1100,true);
+  const hideTex=noiseMap('#493128',['#211715','#6a4532','#7a5140','#2f211d'],900,true);
+  const boneTex=noiseMap('#c4b99e',['#8a806e','#e7ddc6','#a79a80','#756d5d'],900,false);
+  const fur=std({color:0xffffff,map:furTex,bumpMap:furTex,bumpScale:.065,roughness:1});
+  const furDark=std({color:0xffffff,map:furDarkTex,bumpMap:furDarkTex,bumpScale:.05,roughness:1});
+  const hide=std({color:0xffffff,map:hideTex,bumpMap:hideTex,bumpScale:.035,roughness:.98});
+  const hideLight=std({color:0x72503e,roughness:1,flatShading:true});
+  const bone=std({color:0xffffff,map:boneTex,bumpMap:boneTex,bumpScale:.018,roughness:.9});
+  const boneShade=std({color:0x8c8069,roughness:.96});
+  const socket=std({color:0x020203,roughness:.25});
+  const mouth=std({color:0x100b0b,roughness:.96});
+  const claw=std({color:0x111014,roughness:.34,metalness:.08});
+  const hoof=std({color:0x201b1a,roughness:.82,flatShading:true});
+  const tendon=std({color:0x2d1d19,roughness:1});
+  const up=new THREE.Vector3(0,1,0);
+  // Tapered, smoothly curved tubes are used for bones, tendons, antlers and fur locks.
+  const tube=(parent,points,r0,r1,mat,segments=16,sides=8)=>{
+    const curve=new THREE.CatmullRomCurve3(points.map(v=>new THREE.Vector3(v[0],v[1],v[2])),false,'catmullrom',.42);
+    const frames=curve.computeFrenetFrames(segments,false), verts=[],uv=[],idx=[];
+    for(let i=0;i<=segments;i++){
+      const t=i/segments, c=curve.getPointAt(t), rad=r1+(r0-r1)*Math.pow(1-t,.82);
+      for(let j=0;j<=sides;j++){
+        const a=j/sides*Math.PI*2, v=c.clone().addScaledVector(frames.normals[i],Math.cos(a)*rad).addScaledVector(frames.binormals[i],Math.sin(a)*rad);
+        verts.push(v.x,v.y,v.z); uv.push(j/sides,t);
+      }
+    }
+    for(let i=0;i<segments;i++)for(let j=0;j<sides;j++){const a=i*(sides+1)+j,b=a+sides+1;idx.push(a,b,a+1,b,b+1,a+1);}
+    const g=new THREE.BufferGeometry();g.setAttribute('position',new THREE.Float32BufferAttribute(verts,3));g.setAttribute('uv',new THREE.Float32BufferAttribute(uv,2));g.setIndex(idx);g.computeVertexNormals();
+    const m=add(parent,g,mat,[0,0,0]);return m;
+  };
+  const ball=(parent,pos,scale,mat,detail=16)=>add(parent,new THREE.SphereGeometry(1,detail,Math.max(8,detail-3)),mat,pos,scale);
+
+  // A narrow pelvis, ribcage and raised shoulder hump create the recognisable gaunt silhouette.
+  ball(torso,[0,1.72,-.015],[.42,.56,.36],hide,18);
+  ball(torso,[0,2.38,.025],[.43,.78,.39],furDark,20);
+  ball(torso,[0,3.12,-.035],[.62,.92,.47],fur,22);
+  ball(torso,[0,3.62,-.13],[.91,.57,.59],furDark,20);
+  ball(torso,[0,3.3,-.38],[.72,.65,.36],fur,18);
+  // Long, forward-sloping neck disappearing into the shoulder mantle.
+  tube(torso,[[0,3.55,.02],[0,3.92,.17],[0,4.25,.3],[0,4.55,.34]],.31,.2,hide,18,10);
+  // Rib cage and sternum peek through gaps in the coat.
+  tube(torso,[[-.48,3.38,.08],[-.31,3.56,.36],[0,3.62,.51],[.31,3.56,.36],[.48,3.38,.08]],.085,.055,boneShade,18,7);
+  for(let i=0;i<5;i++){
+    const y=2.28+i*.235, w=.42-i*.035, z=.34+(i*.012);
+    tube(torso,[[-w,y+.12,z*.48],[-w*.78,y-.02,z],[0,y-.13,z+.16],[w*.78,y-.02,z],[w,y+.12,z*.48]],.045,.032,i%2?boneShade:bone,14,6);
   }
-  // branching, irregular antlers built from curved tapered segments
-  for(let side of [-1,1]){
-    const base=[side*.38,.67,.12], stem=[side*.62,1.65,.02], crown=[side*.78,2.55,-.08];
-    link(head,base,stem,.16,.12,bone);link(head,stem,crown,.12,.07,boneHi);
-    link(head,stem,[side*1.35,2.05,.02],.10,.065,bone);
-    link(head,[side*1.35,2.05,.02],[side*1.52,2.72,-.03],.065,.025,boneHi);
-    link(head,[side*.68,1.55,.03],[side*1.05,1.88,.15],.09,.05,bone);
-    link(head,[side*1.05,1.88,.15],[side*1.12,2.32,.16],.05,.022,boneHi);
-    link(head,[side*.75,2.28,-.05],[side*.48,2.75,-.08],.07,.02,boneHi);
+  tube(torso,[[0,2.55,.42],[0,2.92,.5],[0,3.31,.47],[0,3.61,.39]],.045,.055,boneShade,14,7);
+  // Ragged shoulder mantle, flank locks and a broken, shaggy outline.
+  for(let i=0;i<46;i++){
+    const a=i/46*Math.PI*2, y=3.15+(i%7)*.105, rx=.72+(i%3)*.07, rz=.49+(i%4)*.045;
+    const x=Math.cos(a)*rx,z=-.10+Math.sin(a)*rz;
+    const endY=y-rnd(.28,.78), endX=x+Math.cos(a)*rnd(.10,.24), endZ=z+Math.sin(a)*rnd(.08,.2);
+    tube(torso,[[x,y,z],[x*.98,y-.18,z+.02],[endX,endY,endZ]],rnd(.07,.105),.008,i%4?fur:furDark,7,5);
   }
+  for(let i=0;i<22;i++){
+    const side=i%2?1:-1, y=2.05+(i%11)*.13, z=.08+(i%4)*.1;
+    tube(torso,[[side*.38,y,z],[side*.52,y-.24,z+.02],[side*.55+rnd(0,.17),y-.62-rnd(0,.25),z+.12]],.075,.006,i%3?furDark:fur,8,5);
+  }
+  // Dense instanced guard hairs: many short, layered locks catch the moonlight without hundreds of draw calls.
+  const tuftGeo=new THREE.ConeGeometry(.075,.62,5,1);
+  const tuftCount=310, tufts=new THREE.InstancedMesh(tuftGeo,furDark,tuftCount), dummy=new THREE.Object3D();
+  for(let i=0;i<tuftCount;i++){
+    const y=rnd(1.72,3.98), ang=rnd(0,Math.PI*2);
+    let rx=y>3.25?.84:(y>2.65?.57:.43), rz=y>3.25?.49:.38;
+    const x=Math.cos(ang)*rx*rnd(.78,1.08), z=-.04+Math.sin(ang)*rz*rnd(.82,1.12);
+    const direction=new THREE.Vector3(Math.cos(ang)*.42,-.88,Math.sin(ang)*.4).normalize();
+    dummy.position.set(x,y,z);dummy.quaternion.setFromUnitVectors(up,direction);dummy.scale.set(rnd(.72,1.5),rnd(.55,1.6),rnd(.72,1.35));dummy.updateMatrix();tufts.setMatrixAt(i,dummy.matrix);
+    const shades=[0x17110f,0x382820,0x51402f,0x241a16,0x66513b];tufts.setColorAt(i,new THREE.Color(shades[(Math.random()*shades.length)|0]));
+  }
+  tufts.instanceMatrix.needsUpdate=true;if(tufts.instanceColor)tufts.instanceColor.needsUpdate=true;tufts.castShadow=true;tufts.receiveShadow=true;torso.add(tufts);
+  // Wispy strands hang from the spine and hips, breaking the clean primitive silhouette.
+  for(let i=0;i<36;i++){
+    const side=i%2?1:-1, a=rnd(-.9,.9), y=rnd(1.6,3.35), x=side*(.35+Math.abs(a)*.23), z=a*.25-.22;
+    tube(torso,[[x,y,z],[x+side*.08,y-.28,z-.02],[x+side*rnd(.12,.24),y-rnd(.62,1.05),z+.02]],rnd(.035,.065),.002,i%3?furDark:fur,8,5);
+  }
+
+  // Skull: long deer-like cranium, deep empty sockets, cheek arches and a narrow nasal bridge.
+  const head=SHARK.headPivot=new THREE.Group();head.position.set(0,4.38,.25);head.rotation.x=-.07;torso.add(head);
+  ball(head,[0,.15,.02],[.43,.57,.39],bone,22);
+  ball(head,[0,.43,-.04],[.38,.26,.34],boneShade,18);
+  tube(head,[[0,.03,.29],[0,-.24,.49],[0,-.53,.72],[0,-.77,.82]],.235,.055,bone,20,10);
+  // Fine nasal ridges and cheekbone structure on both sides.
+  for(const side of [-1,1]){
+    tube(head,[[side*.17,.14,.27],[side*.22,-.12,.47],[side*.12,-.49,.72],[side*.07,-.69,.84]],.055,.022,boneShade,14,7);
+    tube(head,[[side*.17,-.08,.24],[side*.35,-.23,.43],[side*.39,-.43,.48]],.09,.035,bone,12,7);
+    // Eye socket rims sit proud of the black, hollow cavities.
+    add(head,new THREE.TorusGeometry(.175,.042,8,24),bone,[side*.235,.205,.405],[1.02,1.3,.8],[0,0,side*-.13]);
+    ball(head,[side*.235,.205,.424],[.145,.195,.055],socket,16);
+    ball(head,[side*.235,.205,.472],[.024,.027,.009],mouth,10); // tiny depth, not a glowing eye
+    // Brow ridges make the skull look weathered and predatory.
+    tube(head,[[side*.05,.42,.33],[side*.19,.48,.43],[side*.34,.38,.35]],.085,.045,bone,12,7);
+    // Small cracks and old growth grooves along the cheek and nasal bone.
+    for(let k=0;k<3;k++) tube(head,[[side*(.30+k*.018),-.12-k*.06,.48],[side*(.28+k*.025),-.22-k*.06,.54],[side*(.23+k*.02),-.29-k*.055,.59]],.012,.004,boneShade,6,5);
+  }
+  // Nasal opening and two dark nostrils at the end of the muzzle.
+  add(head,new THREE.ConeGeometry(.12,.17,6),mouth,[0,-.71,.89],[1,.8,1],[Math.PI/2,0,0]);
+  for(const side of [-1,1]) ball(head,[side*.065,-.69,.92],[.035,.04,.018],socket,10);
+  // Lower mandible pivots independently for speech and the strike animation.
+  const jaw=SHARK.jaw=new THREE.Group();jaw.position.set(0,-.46,.51);head.add(jaw);
+  tube(jaw,[[-.28,-.02,.04],[-.24,-.2,.23],[0,-.26,.3],[.24,-.2,.23],[.28,-.02,.04]],.075,.045,bone,14,7);
+  tube(jaw,[[-.24,-.08,.04],[0,-.13,.14],[.24,-.08,.04]],.045,.025,boneShade,10,6);
+  ball(jaw,[0,-.18,.19],[.12,.09,.13],bone,12);
+  // Individually modelled upper and lower teeth, irregular in size and spacing.
+  for(let row=0;row<2;row++)for(let side of [-1,1])for(let i=0;i<4;i++){
+    const x=side*(.07+i*.052), y=row?-.09:-.43, z=row?.72:.69, len=(i===0?.12:rnd(.075,.13));
+    const parent=row?jaw:head;
+    add(parent,new THREE.ConeGeometry(.035,len,6),bone,[x,y,z],[1,1,1],[row?0:Math.PI,0,side*.08]);
+  }
+  // Antlers grow from behind the crown, with uneven beams, tines and burrs.
+  const antler=(side,variant)=>{
+    const sign=side, off=variant?-.05:.04;
+    const main=[[sign*.25,.48,-.14],[sign*.34,.91,-.17],[sign*.54,1.34,-.2],[sign*.75,1.82,-.23],[sign*.9,2.34,-.25],[sign*(.88+off),2.82+(variant?-.12:.12),-.27]];
+    tube(head,main,.125,.012,bone,26,9);
+    // Four rising tines on each antler; one side is deliberately less symmetrical.
+    tube(head,[[sign*.39,1.03,-.15],[sign*.18,1.37,-.13],[sign*.12,1.78,-.17],[sign*.16,2.02,-.18]],.085,.012,bone,15,8);
+    tube(head,[[sign*.56,1.38,-.2],[sign*.91,1.52,-.16],[sign*1.13,1.88,-.17],[sign*1.12,2.12,-.18]],.078,.01,bone,15,8);
+    tube(head,[[sign*.72,1.79,-.23],[sign*1.14,2.01,-.2],[sign*1.34,2.34,-.21],[sign*1.31,2.55,-.21]],.068,.009,bone,15,8);
+    tube(head,[[sign*.86,2.26,-.25],[sign*.68,2.57,-.25],[sign*.64,2.91,-.25]],.06,.008,bone,14,8);
+    ball(head,[sign*.27,.54,-.14],[.16,.19,.15],boneShade,12);
+    // Raised rings and dark weathering at the antler bases.
+    for(let k=0;k<3;k++){
+      const y=.61+k*.105;
+      add(head,new THREE.TorusGeometry(.108-k*.012,.018,5,12),k===1?boneShade:bone,[sign*(.28+k*.035),y,-.14],[1,1,.82],[0,0,sign*.15]);
+    }
+  };
+  antler(-1,0);antler(1,1);
+  // Long, sinewy arms. The forearms and fingers remain separate for idle and lunge animation.
   SHARK.arms=[];
   for(const side of [-1,1]){
-    const shoulder=new THREE.Group();shoulder.position.set(side*.72,3.55,0);torso.add(shoulder);
-    link(shoulder,[0,0,0],[side*.28,-1.15,.22],.34,.25,fur2);
-    const fore=new THREE.Group();fore.position.set(side*.28,-1.15,.22);shoulder.add(fore);
-    link(fore,[0,0,0],[side*.08,-1.35,.3],.24,.15,fur);
-    const palm=add(fore,new THREE.SphereGeometry(.3,12,10),fur2,[side*.08,-1.48,.42],[.85,.55,1.15]);
-    // five substantial fingers per hand, with knuckles and hooked dark claws
-    for(let f=0;f<5;f++){
-      const fx=(f-2)*.14, len=f===0||f===4?.56:.78;
-      link(fore,[side*.08+fx,-1.55,.55],[side*.08+fx*1.35,-1.55-len,.66],.085,.055,fur2);
-      add(fore,new THREE.SphereGeometry(.075,8,6),fur,[side*.08+fx*1.35,-1.55-len,.66],[1,1,1]);
-      add(fore,new THREE.ConeGeometry(.065,.24,6),claw,[side*.08+fx*1.35,-1.68-len,.68],[1,1,1],[Math.PI,0,0]);
+    const shoulder=new THREE.Group();shoulder.position.set(side*.68,3.52,-.02);torso.add(shoulder);
+    ball(shoulder,[0,-.03,0],[.28,.32,.28],furDark,14);
+    tube(shoulder,[[0,0,0],[side*.12,-.43,.10],[side*.22,-.86,.18],[side*.22,-1.18,.22]],.205,.125,hide,18,9);
+    // Scruffy upper-arm fur hangs over the elbow.
+    for(let k=0;k<10;k++){
+      const a=k/10*Math.PI*2,x=Math.cos(a)*.17,z=Math.sin(a)*.15;
+      tube(shoulder,[[x,-.55,z],[x+Math.cos(a)*.06,-.84,z+Math.sin(a)*.06],[x+Math.cos(a)*.11,-1.13-rnd(0,.2),z+Math.sin(a)*.1]],.045,.003,k%3?furDark:fur,7,5);
     }
-    SHARK.arms.push({shoulder,fore,side});
+    const fore=new THREE.Group();fore.position.set(side*.22,-1.18,.22);shoulder.add(fore);
+    tube(fore,[[0,0,0],[side*.08,-.42,.10],[side*.1,-.88,.19],[side*.09,-1.18,.25]],.135,.075,hide,16,8);
+    // Visible tendons running down the outside of each forearm.
+    for(let k=0;k<2;k++)tube(fore,[[side*(.07+k*.045),-.15,.08],[side*(.11+k*.045),-.58,.16],[side*(.1+k*.045),-1.02,.25]],.022,.009,tendon,10,5);
+    const hand=new THREE.Group();hand.position.set(side*.09,-1.16,.25);fore.add(hand);
+    ball(hand,[0,-.13,.02],[.18,.27,.13],hide,14);
+    ball(hand,[0,-.28,.045],[.19,.13,.14],hideLight,12);
+    // Five articulated fingers: three tapered phalanges, knuckles and a hooked dark claw.
+    for(let f=0;f<5;f++){
+      const finger=new THREE.Group();
+      const fx=(f-2)*.083, thumb=f===0, length=thumb?.40:(f===2?.66:.58);
+      finger.position.set(thumb?-side*.19:fx,-.27,.09);hand.add(finger);
+      const spread=thumb?-side*.17:(f-2)*.025;
+      const p0=[0,0,0],p1=[spread*.5,-length*.38,.045],p2=[spread,-length*.73,.10],p3=[spread*1.05,-length,.17];
+      tube(finger,[p0,p1,p2],.067,.043,hide,9,7);
+      tube(finger,[p2,p3],.043,.026,hideLight,7,6);
+      ball(finger,p1,[.057,.06,.055],hide,9);ball(finger,p2,[.045,.048,.045],hide,9);
+      tube(finger,[p3,[p3[0]+spread*.18,p3[1]-.12,p3[2]+.08],[p3[0]+spread*.28,p3[1]-.18,p3[2]+.16]],.031,.003,claw,7,6);
+    }
+    SHARK.arms.push({shoulder,fore,hand,side});
   }
-  // long digitigrade legs and split hooves
+  // Bent, digitigrade legs with animal hocks and split hooves.
+  SHARK.legs=[];
   for(const side of [-1,1]){
-    link(torso,[side*.42,1.65,0],[side*.58,.15,.12],.38,.25,fur);
-    link(torso,[side*.58,.15,.12],[side*.62,-1.25,.42],.24,.17,fur2);
-    add(torso,new THREE.BoxGeometry(.48,.34,.72),claw,[side*.62,-1.4,.62],[1,1,1]);
-    for(let k=0;k<2;k++) add(torso,new THREE.ConeGeometry(.13,.5,5),claw,[side*.62+(k?-.13:.13),-1.48,.96],[1,1,1],[Math.PI/2,0,0]);
+    const leg=new THREE.Group();leg.position.set(side*.27,1.63,-.01);torso.add(leg);
+    ball(leg,[0,-.08,0],[.29,.38,.3],furDark,14);
+    tube(leg,[[0,0,0],[side*.08,-.34,.08],[side*.16,-.76,.18],[side*.18,-.98,.2]],.245,.14,hide,16,8);
+    // A few long thigh locks break up the bare limb transition.
+    for(let k=0;k<7;k++){
+      const a=k/7*Math.PI*2,x=Math.cos(a)*.19,z=Math.sin(a)*.17;
+      tube(leg,[[x,-.28,z],[x*1.14,-.58,z],[x*1.2,-.92-rnd(0,.16),z+.03]],.045,.003,k%2?fur:furDark,7,5);
+    }
+    // Backward hock, forward pastern and the cloven hoof.
+    tube(leg,[[side*.18,-.96,.2],[side*.21,-1.21,-.05],[side*.23,-1.48,-.29],[side*.22,-1.68,-.2]],.135,.072,hide,15,8);
+    tube(leg,[[side*.22,-1.62,-.2],[side*.22,-1.78,-.02],[side*.22,-1.91,.16]],.078,.09,hideLight,10,7);
+    const foot=new THREE.Group();foot.position.set(side*.22,-1.91,.17);leg.add(foot);
+    for(let toe=0;toe<2;toe++){
+      const x=toe===0?-.085:.085;
+      add(foot,new THREE.DodecahedronGeometry(.17,1),hoof,[x,-.055,.10],[.78,.82,1.42],[.12,0,toe?-.05:.05]);
+      add(foot,new THREE.DodecahedronGeometry(.09,0),claw,[x,-.1,.235],[.8,.45,.65]);
+    }
+    // Small rear dewclaws and the dark cleft between the two hoof halves.
+    for(let toe=0;toe<2;toe++)tube(foot,[[toe?-.07:.07,.02,-.05],[toe?-.08:.08,-.11,-.16],[toe?-.09:.09,-.2,-.18]],.05,.008,hoof,7,5);
+    tube(foot,[[0,.06,.02],[0,-.03,.16],[0,-.12,.25]],.012,.006,mouth,5,5);
+    SHARK.legs.push({leg,side});
   }
-  // ragged fur clumps around shoulders, flanks and spine
-  for(let i=0;i<38;i++){const a=i*2.399,y=.8+(i%9)*.39,r=.62+(i%4)*.08;add(torso,new THREE.ConeGeometry(.12,.65,5),i%3?fur:fur2,[Math.cos(a)*r,y,Math.sin(a)*.42],[1,1,1],[Math.sin(a)*.45,0,Math.cos(a)*.4]);}
+  // The head is slightly bowed even at rest; the face stays readable from the board camera.
+  torso.rotation.x=.035;
   SHARK.base={position:dealer3.position.clone(),scale:1};
-  SHARK.jaw.rotation.x=.06;
+  SHARK.jaw.rotation.x=.035;
 }
+
 function restoreDealer() {   // the true ending deleted him piece by piece: restore the root and every mesh
   dealer3.visible = true;
   const parts = h => [h.G, h.upper, h.fore, h.elbow, h.shadow];
