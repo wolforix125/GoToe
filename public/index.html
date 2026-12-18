@@ -891,7 +891,7 @@ let blinkAt = 3000, blackoutUntil = 0, nextBeat = 2500, lightsOut = false, spotL
 function cellWorld(i) { const p = cellXY(i); return new THREE.Vector3(((p.x + 7.5) / BW - .5) * 9.6, .225, 1.2 + ((p.y + 7.5) / BW - .5) * 9.6); }
 const stoneG = new THREE.SphereGeometry(.36, 10, 6), stoneM = [null, std({ color: 0x0b0b10, roughness: .25, flatShading: true }), std({ color: 0xefe6cf, roughness: .5, flatShading: true })];
 let SK = 1, stones = [];   // SK: stone size (the 4x4 table has smaller cells, so smaller stones)
-const stoneY = () => .225 + .16 * SK;
+const stoneY = () => SHARK.on ? .105 + .16 * SK : .225 + .16 * SK;
 function buildStones() {
   stones.forEach(m => scene.remove(m)); SK = GN === 4 ? .6 : 1;
   stones = Array.from({ length: NC }, (_, i) => { const m = new THREE.Mesh(stoneG, stoneM[1]), w = cellWorld(i);
@@ -1290,15 +1290,15 @@ function handFrame(t) {
   body.rotation.x = BITE.on ? BITE.lean : lean; dealer3.updateMatrixWorld(true);
   const SH = [1, -1].map(s => body.localToWorld(new THREE.Vector3(s * SHO.x, SHO.y, 0))), hs = HS();
   let leanT = DF.on ? REST_LEAN : REST_LEAN + Math.sin(t * .0006) * .015; heldStone.visible = false; heldStone.scale.set(SK, .45 * SK, SK);
-  if (WENDIGO.on && H.on && H.mode === "place" && WENDIGO.head && WENDIGO.headPivot) {
+  if (SHARK.on && H.on && H.mode === "place" && SHARK.head && SHARK.headPivot) {
     const e = t - H.t0, v = Game.state.turn, bowl = BOWL[v].clone(); bowl.y = stoneY();
     const q = x => clamp01(x) * clamp01(x) * (3 - 2 * clamp01(x));
-    WENDIGO.headPivot.rotation.x = .04 + .15 * Math.sin(Math.PI * q(e / 2500));
-    WENDIGO.headPivot.rotation.y = (v === 1 ? -.075 : .075) * (e < 2400 ? 1 : 0);
-    WENDIGO.jaw.rotation.x = e < 820 ? .34 * q(e / 260) : e < 1080 ? .34 * (1-q((e-820)/260)) : e > 1850 && e < 2250 ? .28 * Math.sin(Math.PI*q((e-1850)/400)) : .07;
+    SHARK.headPivot.rotation.x = .04 + .15 * Math.sin(Math.PI * q(e / 2500));
+    SHARK.headPivot.rotation.y = (v === 1 ? -.075 : .075) * (e < 2400 ? 1 : 0);
+    SHARK.jaw.rotation.x = e < 820 ? .34 * q(e / 260) : e < 1080 ? .34 * (1-q((e-820)/260)) : e > 1850 && e < 2250 ? .28 * Math.sin(Math.PI*q((e-1850)/400)) : .07;
     // Tiny eye shifts make him track the stone from the corners of his eyes.
-    WENDIGO.eyeBalls.forEach(o => { o.mesh.position.x = o.baseX - o.side * .025; o.mesh.position.z = o.baseZ + (e > 850 && e < 2250 ? .045 : 0); });
-    const mouth = WENDIGO.head.localToWorld(new THREE.Vector3(0, -.54, 1.28));
+    SHARK.eyeBalls.forEach(o => { o.mesh.position.x = o.baseX - o.side * .025; o.mesh.position.z = o.baseZ + (e > 850 && e < 2250 ? .045 : 0); });
+    const mouth = SHARK.head.localToWorld(new THREE.Vector3(0, -.54, 1.28));
     if (e >= 560 && e < 2180) {
       heldStone.visible = true;
       if (e < 920) heldStone.position.copy(bowl).lerp(mouth, q((e-560)/360));
@@ -1547,7 +1547,7 @@ function frame3d(t) {
     c.light.intensity = .6 * (c.k || 1) * f * lk * (endAnim === "win" ? 2.2 : 1); c.flame.scale.set(.9 + .1 * f, 1.9 * f, .9 + .1 * f); });
   cabinFrame(t, lightsOut || out || endAnim === "lose");
   if (DF.on) dfTick(t);   // he stays in his chair: the director only moves his hands, his gaze and the camera
-  else if (!FIN.on && !WENDIGO.on) { const dz = (endAnim === "win" ? -17 : -9.4 + p * .4); dealer3.position.z += (dz - dealer3.position.z) * .02; dealer3.position.y += (-4.4 - dealer3.position.y) * .1; dealer3.position.x += -dealer3.position.x * .1; dealer3.rotation.y += -dealer3.rotation.y * .1;
+  else if (!FIN.on && !SHARK.on) { const dz = (endAnim === "win" ? -17 : -9.4 + p * .4); dealer3.position.z += (dz - dealer3.position.z) * .02; dealer3.position.y += (-4.4 - dealer3.position.y) * .1; dealer3.position.x += -dealer3.position.x * .1; dealer3.rotation.y += -dealer3.rotation.y * .1;
     dealer3.scale.setScalar(dealer3.scale.x + (DS - dealer3.scale.x) * .05); robe.visible = false; lap.visible = true; chairG.position.z += -chairG.position.z * .1; chairG.rotation.y += -chairG.rotation.y * .1; }
   if (DF.on) { const kk = 1 - Math.exp(-dtF * 3.5); head.rotation.x += (-REST_LEAN - .04 - head.rotation.x) * kk; head.position.y = 5.0; }   // level gaze, straight down the lens
   else { head.rotation.x += ((endAnim === "win" ? .6 : p * .2 + (H.on ? .2 : 0) - lean * .45) - head.rotation.x) * .03; head.position.y = 5.0 + Math.sin(t * .0012) * .05; }
@@ -1561,10 +1561,10 @@ function frame3d(t) {
   { jolt *= .86;
     const np = new THREE.Vector3(mouse.x * .9 + Math.sin(t * .0007) * .12, cam.y * cam.k - mouse.y * .3 + jolt, cam.z * cam.k * (1 - p * .07)), lt = new THREE.Vector3(0, 1.6, -3);
     const wk = introStart === null ? 0 : Math.max(0, Math.min(1, (t - introStart - WALK_AT) / WALK_MS));
-    // The Wendigo encounter uses the Cabin's seated board camera verbatim.
+    // The Shark encounter uses the Cabin's seated dealer camera verbatim.
     // Do not run the Cabin's entrance walk or the island/beach camera blend here:
     // the forest fade must reveal the board from its normal playable viewpoint.
-    if (!WENDIGO.on && wk < 1) walkCam(np, wk);
+    if (!SHARK.on && wk < 1) walkCam(np, wk);
     if (DF.on && DF.cp) dfCamera(np, lt);
     const vbOn = wk >= 1 && !over && !DF.on && !DF.screen && IS.u >= 1; if (vbOn !== viewBtnOn) { viewBtnOn = vbOn; $("viewBtn").style.display = vbOn ? "block" : "none"; if (!vbOn) { topView = false; $("viewBtn").textContent = "TOP VIEW [T]"; } }
     topK += ((topView && vbOn ? 1 : 0) - topK) * (1 - Math.exp(-dtF * 6));
@@ -2164,14 +2164,14 @@ function onEnd(s) {
   if (!s.over) { if (endSeq) resetStage(); return; }
   if (endSeq) return; endSeq = true; lightsOut = true;
   const w0 = s.over.winner, kind = !w0 ? "draw" : !botSide ? "win" : w0 === botSide ? "lose" : "win";
-  if (WENDIGO.on) {}   // nothing is recorded or wiped on the Wendigo clearing
+  if (SHARK.on) {}   // nothing is recorded or wiped on the shark's island
   else if (kind === "lose" && Key.on) resetAll();   // ONE CHANCE: losing while holding the key wipes everything, the global leaderboard row included, and this game is not recorded
   else { lbRecord(s); Online.gameOver(s); }
   if (kind === "win" && Ring.on && botSide) LS.set("goToeRingWon", "1");   // only a win carries the ring through the reload
   if (kind === "draw" && Ring.on) loseRing();
   if (kind === "lose") { if (Ring.on) loseRing(); loseSequence(s); return; }
-  if (WENDIGO.on && kind === "win") { wendigoWin(); return; }
-  if (kind === "win" && botSide && Key.on && !WENDIGO.on) { finale(); return; }   // winning while you hold the key: the true ending
+  if (SHARK.on && kind === "win") { sharkWin(); return; }
+  if (kind === "win" && botSide && Key.on && !SHARK.on) { finale(); return; }   // winning while you hold the key: the true ending
   stage.classList.add("shake"); setTimeout(() => stage.classList.remove("shake"), 650);
   endTimer = setTimeout(() => showOver(s, kind), 1100);
 }
@@ -2195,18 +2195,19 @@ function showOver(s, kind) {
 }
 function loseSequence(s) {   // he reaches through the screen (see dfTick). Runs once: onEnd() is guarded by endSeq and this by DF
   if (DF.on || DF.screen) return;
-  if (WENDIGO.on) { wendigoAttack(s); return; }
+  if (SHARK.on) { sharkBite(s); return; }
   endAnim = "lose"; lightsOut = false; jolt = 0; stage.classList.add("dfx");
   Object.assign(DF, { on: true, screen: false, s, e: 0, t0: lastFrameT || performance.now(), last: lastFrameT || performance.now(), f: {}, frozen: false, roll: 0, sh: 0, holdMs: 0 }); DF.base.copy(dealer3.position);
   Object.assign(SIG, SIGN(), { on: Post.ok }); for (const k in EVT) delete EVT[k];
   bedDuck(1.6); daStart();
 }
 
-/* ---------- THE ESCAPE: leave the cabin, follow the antlered figure through the forest, and enter its clearing ----------
-   phase "out" has its own scene: a procedural forest path, trees, drifting snow and the cabin seen from outside.
-   A distant antlered silhouette walks ahead; the trail fades into a forest clearing where the Wendigo waits at the board. */
+/* ---------- THE ESCAPE: out of the door -> run from the cabin through an endless snow-covered rainforest in the mountains -> over the cliff -> the SHARK'S ISLAND ----------
+   phase "out" has its own scene (outScene): a procedural mountain range, ~7000 snowy trees (instanced), a blizzard, the cabin seen from outside.
+   The run follows pathX(z); at z = ZC the ground ends in a cliff and the camera falls. The landing cuts to black and islandEnter() rebuilds the table scene as a tiny
+   a moonlit forest clearing, with the WENDIGO seated opposite the forest-floor board. */
 const OUT = { built: false, scene: null, T: 0, last: 0, mode: "", resolve: null, z: 0, v: 0, ph: 0, step: -1, fT: 0, pos: new THREE.Vector3(), vel: new THREE.Vector3(), pitch: 0, yawOff: 0, roll: 0, hit: false };
-const WENDIGO = { on: false, built: false, jaw: null, head: null, headPivot: null, torso: null, rig: null, arms: [], isl: null, sky: null, fog: null, eyeBalls: [] };
+const SHARK = { on: false, built: false, jaw: null, fin: null, wake: null, water: null, foam: null, wbase: null, eyeBalls: [] };
 const IS = { u: 1, t0: 0, dur: 3600 };
 let SAYUNTIL = 0;
 const ZC = 260, EYEO = 7.4;
@@ -2378,7 +2379,7 @@ function buildOut() {
       if (i < segs) { const a = i * 2; inds.push(a, a + 1, a + 2, a + 1, a + 3, a + 2); }
     }
     const tg = new THREE.BufferGeometry(); tg.setAttribute("position", new THREE.Float32BufferAttribute(verts, 3)); tg.setIndex(inds); tg.computeVertexNormals();
-    const trail = new THREE.Mesh(tg, new THREE.MeshLambertMaterial({ color: 0xb9c5d4, transparent: true, opacity: .78, side: THREE.DoubleSide, depthWrite: true }));
+    const trail = new THREE.Mesh(tg, new THREE.MeshLambertMaterial({ color: 0x40382c, transparent: true, opacity: .82, side: THREE.DoubleSide, depthWrite: true }));
     trail.receiveShadow = true; sc.add(trail);
   }
   // Only build the forest that can actually be seen along the walking route.
@@ -2407,20 +2408,6 @@ function buildOut() {
   sc.add(scatter(pineGeo(11, LOWPOW ? 1 : 2), nearTrees));
   sc.add(scatter(pineGeo(23, 1), midTrees));
   sc.add(scatter(pineGeo(37, 0), farTrees));
-  // The Wendigo is first seen far down the trail: a tall, antlered silhouette that keeps pace ahead.
-  {
-    const w=OUT.wendigo=new THREE.Group(), dark=new THREE.MeshStandardMaterial({color:0x080d0a,roughness:1}), bone=new THREE.MeshStandardMaterial({color:0x555b4b,roughness:1});
-    const part=(geo,mat,pos,scale,rot)=>{const m=new THREE.Mesh(geo,mat);m.position.set(...pos);if(scale)m.scale.set(...scale);if(rot)m.rotation.set(...rot);w.add(m);return m;};
-    part(new THREE.CylinderGeometry(1.05,.82,5.8,8,1),dark,[0,4.2,0],[.62,1,.48]);
-    part(new THREE.SphereGeometry(1,10,8),dark,[0,7.5,.15],[.58,.82,.52]);
-    for(const side of [-1,1]){
-      part(new THREE.CylinderGeometry(.09,.15,2.4,5),dark,[side*.7,5.2,.1],[1,1,1],[0,0,side*.12]);
-      part(new THREE.CylinderGeometry(.06,.1,2.3,5),bone,[side*.55,8.7,0],[1,1,1],[0,0,side*-.42]);
-      part(new THREE.CylinderGeometry(.045,.07,1.8,5),bone,[side*1.25,9.5,0],[1,1,1],[0,0,side*.55]);
-      part(new THREE.CylinderGeometry(.04,.065,1.45,5),bone,[side*.85,9.65,0],[1,1,1],[0,0,side*-.55]);
-    }
-    w.scale.setScalar(1.15);sc.add(w);
-  }
   OUT.cabin = cabinOutside(sc);
   // blizzard: flakes are fixed in the world and tiled round the camera, so speed turns them into streaks
   const SN = LOWPOW ? 2200 : 4600, B = OUT.box = new THREE.Vector3(240, 150, 240), base = OUT.snowBase = new Float32Array(SN * 3), pos = new Float32Array(SN * 3);
@@ -2456,11 +2443,23 @@ function outFrame(t) {
     const v = OUT.v = (3.15 + .35 * sstep(0, 12, T)) * 1.75; OUT.z += v * dt;
     const z = OUT.z, x = pathX(z), ph = OUT.ph += v * dt * Math.PI / 3.8, k = Math.floor(ph / Math.PI);
     if (k > OUT.step) { OUT.step = k; crunch(); if (k % 2 === 0) breathe(.05 + .06 * sstep(0, 10, T)); }
-    if(OUT.wendigo){const wz=Math.min(ZC+4,z+31),wx=pathX(wz)+Math.sin(T*.42)*1.1;OUT.wendigo.position.set(wx,terrainH(wx,wz)-.05,wz);OUT.wendigo.rotation.y=Math.PI+Math.sin(T*.3)*.08;OUT.wendigo.children[0].rotation.z=.025*Math.sin(T*2.1);OUT.wendigo.children[1].rotation.y=.06*Math.sin(T*.8);}
     const y = terrainH(x, z) + EYEO + Math.sin(ph * 2) * .075;
     OUT.px = x; OUT.py = y; OUT.pz = z;
     // The player keeps facing forward for the entire walk. Only a small vertical head bob remains.
     camera.position.set(x, y, z); camera.rotation.set(-.035, Math.PI, 0, "YXZ");
+    // The same rig leads the player through the trees: it crosses the trail,
+    // pauses ahead, then moves deeper into the forest without teleporting.
+    if(SHARK.rig){
+      const phase=T, wz=z+23+Math.sin(phase*.43)*8, wx=pathX(wz)+Math.sin(phase*.31)*5.5;
+      SHARK.rig.position.set(wx,terrainH(wx,wz)+1.55,wz);
+      SHARK.rig.rotation.set(0,Math.PI+Math.sin(phase*.25)*.22,0);
+      SHARK.rig.scale.setScalar(1.0);
+      if(SHARK.arms)SHARK.arms.forEach(({shoulder,fore,side})=>{
+        shoulder.rotation.x=.34*Math.sin(phase*3.1+side);
+        fore.rotation.x=.18*Math.sin(phase*3.1+side+1.1);
+      });
+      if(SHARK.headPivot){SHARK.headPivot.rotation.y=.18*Math.sin(phase*.7);SHARK.headPivot.rotation.x=-.04;}
+    }
     camera.fov = 58 + 3 * sstep(8, 24, T); camera.updateProjectionMatrix(); outWind(.025 + .055 * sstep(0, 18, T), 180 + 100 * sstep(0, 18, T));
     if (z >= ZC - 12) { OUT.mode = "land"; OUT.fT = 0; OUT.scene.fog.density = .006; const r = OUT.resolve; OUT.resolve = null; if (r) r(); }
   } else if (OUT.mode === "fall") {
@@ -2482,6 +2481,9 @@ function outFrame(t) {
 }
 async function outsideRun(bo) {
   buildOut();
+  if(!SHARK.built) sharkify();
+  if(SHARK.rig.parent) SHARK.rig.parent.remove(SHARK.rig);
+  OUT.scene.add(SHARK.rig); SHARK.rig.visible=true;
   $("hud").style.display = "none"; $("viewBtn").style.display = "none"; $("inv").style.display = "none";
   camera.far = 2200; camera.fov = 66; camera.updateProjectionMatrix();
   OUT.yawS = undefined; Object.assign(OUT, { T: 0, last: 0, mode: "walk", z: -3, v: 0, ph: 0, step: -1, fT: 0, yaw: Math.PI });
@@ -2492,206 +2494,208 @@ async function outsideRun(bo) {
   bo.style.transition = "opacity 3.8s"; bo.classList.add("on"); bo.style.background = "#000";
   $("outFx").classList.remove("on"); outStopAudio(); OUT.mode = "done"; await wait(3900);
   const line = txt => { bo.innerHTML = txt ? '<div id="fallTxt" style="position:absolute;inset:0;display:flex;align-items:center;justify-content:center;color:#d6deea;font-size:14px;letter-spacing:.22em;text-align:center;padding:24px;line-height:2.2;opacity:0;transition:opacity 1.3s">' + txt + '</div>' : ""; setTimeout(() => { const e = $("fallTxt"); if (e) e.style.opacity = 1; }, 40); };
-  await wait(1600); line("YOU FOLLOWED IT FOR A LONG TIME."); await wait(4300); line(""); await wait(900);
-  line("IT NEVER LOOKED BACK."); await wait(3900); line(""); await wait(700);
-  line("THE TREES GREW CLOSER."); await wait(3900); line(""); await wait(700);
-  line("THEN IT STOPPED."); await wait(3000); line(""); await wait(900);
-  await wendigoEnter(bo);
+  await wait(1600); line("YOU STAYED THERE FOR A LONG TIME."); await wait(4300); line(""); await wait(900);
+  line("THE SNOW TURNED TO SALT."); await wait(3900); line(""); await wait(700);
+  line("THE TREES TURNED TO ASH."); await wait(3900); line(""); await wait(700);
+  line("THE WATER FLOODED THE LAND."); await wait(4300); line(""); await wait(900);
+  await islandEnter(bo);
 }
-/* ---------- THE WENDIGO'S FOREST ---------- */
-const WENDIGO_LINES = {
-  start:["It followed you here.","Do not look behind the trees.","You saw me first. That was your mistake."],
-  start4:["More footsteps. More shadows."],
-  bot:["The forest remembers every step.","You are walking in circles.","I heard you before you arrived.","Keep your eyes on the board.","Something is moving between the trunks."],
-  pass:["You may pass. The forest will not.","A quiet move. The woods are listening."],
-  win:["You have learned the path.","The trees have chosen to let you leave."],
-  lose:["You wandered too far.","The path ends here."],
-  draw:["Neither of us leaves the clearing."],
-  dpass:["The forest is waiting for your next move."],
-  cap:["One more footprint swallowed.","The roots take what is left behind."],
-  full:["There is no room left in the clearing."],
-  beaten:["You cannot outrun the woods."],
-  bell:["The clearing grows quiet."],
-  sweep:["The forest closes around the board."]
+/* ---------- THE WENDIGO'S FOREST CLEARING ---------- */
+const SHARK_LINES = {
+  start: ["You followed. Good.", "The forest is quiet now. Your turn.", "I have waited beneath these trees for a long time."],
+  start4: ["A larger game. The roots remember."],
+  bot: ["Fresh stones. I like them fresh.", "I smell a mistake.", "Keep swimming. It will not help.", "Every move you make sends ripples.", "Blood in the water. Yours, I think.", "I have all the tide in the world."],
+  pass: ["You pass. A shark never stops moving.", "Out of nerve already?", "Do not stop swimming."],
+  win: ["Thank you for playing. I was hungry.", "So close. They always are.", "The sea keeps what it wins."],
+  lose: ["...Impossible.", "Beginner's luck. The tide turns.", "Again. Sit down."],
+  draw: ["Nothing. We both stay on the island."],
+  dpass: ["I ring the bell. Your move... or your end.", "Nothing left worth biting. Pass, and we are done.", "The tide is going out. So are you."],
+  cap: ["Your stones are mine now.", "Surrounded. Entirely. Like you.", "Another prisoner for the deep.", "Chum."],
+  full: ["The board is full. Ring the bell.", "No more room. The bell is yours."],
+  beaten: ["I am ahead now. That is as far as you go.", "You blinked. Sharks do not."],
+  bell: ["The bell. Leaving already? Swim, then.", "Count them, then."],
+  sweep: ["Everything cut off, goes under.", "Look how many are gone."]
 };
-function wendigoify() {
-  if (WENDIGO.built) return; WENDIGO.built = true;
-  const hide = std({color:0x252b25,roughness:.96,flatShading:true});
-  const hide2 = std({color:0x394237,roughness:.98,flatShading:true});
-  const shadow = std({color:0x090d0b,roughness:1});
-  const bone = std({color:0xc9bea0,roughness:.82,flatShading:true});
-  const boneDark = std({color:0x756b56,roughness:.92});
-  const eye = std({color:0xd9a94c,emissive:0x8c4c0c,emissiveIntensity:1.15,roughness:.18});
-  const mouthMat = std({color:0x080706,roughness:1,side:THREE.DoubleSide});
-  const tooth = std({color:0xe9dfc7,roughness:.3,flatShading:true});
-  const add=(parent,geo,mat,pos,scale,rot)=>{const m=new THREE.Mesh(geo,mat);if(pos)m.position.set(...pos);if(scale)m.scale.set(...scale);if(rot)m.rotation.set(...rot);m.castShadow=true;m.receiveShadow=true;parent.add(m);return m;};
-  const ell=(parent,mat,pos,scale,seg=12)=>add(parent,new THREE.SphereGeometry(1,seg,Math.max(6,seg>>1)),mat,pos,scale);
-  const link=(parent,a,b,r1,r2,mat,seg=8)=>{const A=new THREE.Vector3(...a),B=new THREE.Vector3(...b),d=new THREE.Vector3().subVectors(B,A);const m=add(parent,new THREE.CylinderGeometry(r2,r1,d.length(),seg),mat,[0,0,0]);m.position.copy(A).add(B).multiplyScalar(.5);m.quaternion.setFromUnitVectors(new THREE.Vector3(0,1,0),d.normalize());return m;};
-  dealer3.traverse(o=>{if(o.isMesh)o.visible=false;}); hands.forEach(h=>[h.G,h.upper,h.fore,h.elbow,h.shadow].forEach(o=>{if(o)o.visible=false;})); eyeLight.visible=false;
-  dealer3.scale.setScalar(1.15); dealer3.position.set(0,-.9,-12.4); dealer3.rotation.set(0,0,0);
-  const rig=WENDIGO.rig=new THREE.Group();rig.scale.setScalar(1.5);dealer3.add(rig);
-  const body=WENDIGO.torso=new THREE.Group();rig.add(body);
-  // Tall, starved torso with visible ribs, a narrow waist and a ragged fur mantle.
-  ell(body,hide,[0,2.1,0],[.82,1.55,.55],16);
-  ell(body,hide2,[0,3.35,-.02],[1.08,.72,.72],14);
-  ell(body,shadow,[0,1.15,.12],[.57,.82,.48],12);
-  for(let side of [-1,1]) for(let i=0;i<5;i++){
-    const y=2.65-i*.34, x=side*(.35+i*.035);
-    const rib=ell(body,hide2,[x,y,.39],[.5-i*.035,.105,.17],10);rib.rotation.z=side*-.13;
-    link(body,[side*.12,y-.04,.48],[side*(.52+i*.035),y-.12,.31],.09,.055,boneDark,6);
-  }
-  // Tufts of coarse, uneven fur break up the shoulders and spine silhouette.
-  for(let i=0;i<19;i++){const side=i%2?1:-1, y=1.1+(i%7)*.43, x=side*(.55+(i%3)*.13), z=-.12-(i%4)*.12;add(body,new THREE.ConeGeometry(.19+(i%3)*.04,.85+(i%4)*.17,5),i%4?hide:hide2,[x,y,z],[1,1,1],[0,0,side*(.35+(i%3)*.16)]);}
-  // Long neck and a skull-like head held forward above the table.
-  link(body,[0,3.35,0],[0,4.35,.1],.38,.26,hide2,10);
-  const hp=WENDIGO.headPivot=new THREE.Group();hp.position.set(0,4.38,.18);body.add(hp);
-  const head=WENDIGO.head=new THREE.Group();hp.add(head);
-  ell(head,hide,[0,.15,.02],[.64,.77,.57],16);
-  // Deer-like elongated skull, cheek plates and narrow muzzle.
-  ell(head,bone,[0,.16,.48],[.52,.62,.23],16);
-  ell(head,bone,[0,-.34,.83],[.31,.48,.42],12);
-  ell(head,boneDark,[0,-.61,.91],[.24,.17,.27],10);
-  ell(head,mouthMat,[0,-.52,1.04],[.29,.19,.28],12);
-  const jaw=WENDIGO.jaw=new THREE.Group();jaw.position.set(0,-.55,.82);head.add(jaw);
-  ell(jaw,bone,[0,-.12,.13],[.3,.16,.34],12);
+function sharkify() {
+  if (SHARK.built) return; SHARK.built = true;
+  // One persistent Wendigo rig: the same hierarchy is retained from the forest
+  // reveal into the playable clearing. All limbs are articulated from pivots.
+  const fur = std({color:0x100f12,roughness:.98,flatShading:true});
+  const fur2 = std({color:0x242126,roughness:1,flatShading:true});
+  const bone = std({color:0xc9c2ad,roughness:.82,flatShading:true});
+  const boneHi = std({color:0xe5ddc8,roughness:.56});
+  const socket = std({color:0x030204,roughness:.22,emissive:0x190b08,emissiveIntensity:.8});
+  const ember = std({color:0xff5b28,roughness:.2,emissive:0xff2600,emissiveIntensity:1.7});
+  const claw = std({color:0x080709,roughness:.28,metalness:.18});
+  const rig = SHARK.rig = new THREE.Group(); dealer3.add(rig); rig.scale.setScalar(1.0);
+  const torso = SHARK.torso = new THREE.Group(); rig.add(torso);
+  const add=(parent,geo,mat,pos,sc,rot)=>{const m=new THREE.Mesh(geo,mat);m.position.set(...pos);if(sc)m.scale.set(...sc);if(rot)m.rotation.set(...rot);m.castShadow=true;m.receiveShadow=true;parent.add(m);return m;};
+  const link=(parent,a,b,r1,r2,mat)=>{const A=new THREE.Vector3(...a),B=new THREE.Vector3(...b),d=B.clone().sub(A),m=new THREE.Mesh(new THREE.CylinderGeometry(r2,r1,d.length(),9,2),mat);m.position.copy(A).add(B).multiplyScalar(.5);m.quaternion.setFromUnitVectors(new THREE.Vector3(0,1,0),d.normalize());m.castShadow=true;parent.add(m);return m;};
+  add(torso,new THREE.SphereGeometry(1,18,14),fur,[0,2.25,0],[.88,1.55,.55]);
+  add(torso,new THREE.CylinderGeometry(.42,.7,1.7,10),fur2,[0,3.55,0],[1,1,1],[.12,0,0]);
+  // exposed rib cage and collar bones
+  for(let i=0;i<5;i++){const y=2.15+i*.43, w=.66-i*.055; const rib=add(torso,new THREE.TorusGeometry(w,.075,6,18,Math.PI),bone,[0,y,.43],[1,.72,1],[0,0,Math.PI]);}
+  link(torso,[-.72,3.55,.2],[0,3.82,.48],.12,.1,boneHi);link(torso,[.72,3.55,.2],[0,3.82,.48],.12,.1,boneHi);
+  const head=SHARK.headPivot=new THREE.Group();head.position.set(0,4.35,.05);torso.add(head);
+  add(head,new THREE.SphereGeometry(.83,20,16),bone,[0,0,.25],[.72,1.05,.72]);
+  add(head,new THREE.ConeGeometry(.42,1.05,7),boneHi,[0,-.55,.83],[.8,1,.75],[Math.PI,0,0]);
+  add(head,new THREE.BoxGeometry(.78,.28,.7),bone,[0,-.38,.8],[1,1,1]);
+  // muzzle, jaw and individually visible teeth
+  const jaw=SHARK.jaw=new THREE.Group();jaw.position.set(0,-.5,.9);head.add(jaw);
+  add(jaw,new THREE.BoxGeometry(.64,.18,.72),bone,[0,-.12,.15],[1,1,1]);
+  for(let side of [-1,1]) for(let i=0;i<4;i++) add(jaw,new THREE.ConeGeometry(.055,.2,5),boneHi,[side*(.13+i*.08),-.03,.38-i*.12],[1,1,1],[Math.PI,0,0]);
   for(let side of [-1,1]){
-    ell(head,shadow,[side*.34,.28,.62],[.19,.25,.12],12);
-    ell(head,eye,[side*.34,.29,.735],[.075,.095,.045],12);
-    ell(head,boneDark,[side*.47,-.15,.44],[.17,.29,.12],10);
-    // Small, uneven teeth in the exposed mouth line.
-    for(let i=0;i<4;i++)add(head,new THREE.ConeGeometry(.055,.23+(i%2)*.08,5),tooth,[side*(.12+i*.09),-.51,.99],[1,1,1],[Math.PI,0,side*.08]);
-    add(head,new THREE.ConeGeometry(.09,.38,5),bone,[side*.22,-.62,1.03],[1,1,1],[0,0,side*.12]);
+    add(head,new THREE.SphereGeometry(.22,12,10),socket,[side*.43,.15,.78],[1,.8,.42]);
+    add(head,new THREE.SphereGeometry(.075,10,8),ember,[side*.43,.15,1.12]);
+    add(head,new THREE.SphereGeometry(.12,12,10),socket,[side*.19,-.18,1.02],[.8,.65,.5]);
   }
-  // Branching antlers: thick roots, sweeping main beams and several tapered tines on each side.
+  // branching, irregular antlers built from curved tapered segments
   for(let side of [-1,1]){
-    link(head,[side*.31,.63,-.02],[side*.62,1.05,-.08],.16,.13,boneDark,9);
-    link(head,[side*.62,1.05,-.08],[side*1.0,1.58,-.12],.13,.09,bone,8);
-    link(head,[side*1.0,1.58,-.12],[side*1.35,2.08,-.16],.09,.045,bone,7);
-    link(head,[side*.79,1.3,-.1],[side*1.3,1.42,-.08],.09,.045,bone,7);
-    link(head,[side*1.08,1.55,-.12],[side*1.16,2.02,-.1],.07,.025,bone,7);
-    link(head,[side*1.23,1.85,-.14],[side*1.65,2.02,-.18],.055,.018,bone,7);
-    link(head,[side*.88,1.38,-.1],[side*.72,1.85,-.08],.07,.02,bone,7);
-    ell(head,boneDark,[side*.32,.66,-.02],[.2,.17,.2],8);
+    const base=[side*.38,.67,.12], stem=[side*.62,1.65,.02], crown=[side*.78,2.55,-.08];
+    link(head,base,stem,.16,.12,bone);link(head,stem,crown,.12,.07,boneHi);
+    link(head,stem,[side*1.35,2.05,.02],.10,.065,bone);
+    link(head,[side*1.35,2.05,.02],[side*1.52,2.72,-.03],.065,.025,boneHi);
+    link(head,[side*.68,1.55,.03],[side*1.05,1.88,.15],.09,.05,bone);
+    link(head,[side*1.05,1.88,.15],[side*1.12,2.32,.16],.05,.022,boneHi);
+    link(head,[side*.75,2.28,-.05],[side*.48,2.75,-.08],.07,.02,boneHi);
   }
-  // Long arms hang below the waist; articulated forearms and hooked fingers animate independently.
-  WENDIGO.arms=[];
-  for(let side of [-1,1]){
-    const shoulder=new THREE.Group();shoulder.position.set(side*.76,3.25,0);body.add(shoulder);
-    ell(shoulder,hide2,[0,-.22,0],[.4,.55,.42],12);
-    link(shoulder,[0,-.28,0],[side*.18,-1.28,.13],.3,.2,hide,9);
-    const fore=new THREE.Group();fore.position.set(side*.18,-1.28,.13);shoulder.add(fore);
-    link(fore,[0,0,0],[side*.13,-1.15,.24],.2,.12,hide2,8);
-    ell(fore,hide,[side*.13,-1.22,.3],[.22,.2,.24],10);
-    const fingers=[];
-    for(let f=0;f<4;f++){
-      const x=(f-1.5)*.13, len=.48+(f===1||f===2?.18:0);
-      const finger=new THREE.Group();finger.position.set(x,-1.32,.42);fore.add(finger);
-      link(finger,[0,0,0],[x*.16,-len*.72,.06],.065,.043,hide2,6);
-      link(finger,[x*.16,-len*.72,.06],[x*.25,-len,.16],.043,.012,bone,6);
-      add(finger,new THREE.ConeGeometry(.045,.2,5),bone,[x*.25,-len-.07,.19],[1,1,1],[Math.PI,0,0]);fingers.push(finger);
+  SHARK.arms=[];
+  for(const side of [-1,1]){
+    const shoulder=new THREE.Group();shoulder.position.set(side*.72,3.55,0);torso.add(shoulder);
+    link(shoulder,[0,0,0],[side*.28,-1.15,.22],.34,.25,fur2);
+    const fore=new THREE.Group();fore.position.set(side*.28,-1.15,.22);shoulder.add(fore);
+    link(fore,[0,0,0],[side*.08,-1.35,.3],.24,.15,fur);
+    const palm=add(fore,new THREE.SphereGeometry(.3,12,10),fur2,[side*.08,-1.48,.42],[.85,.55,1.15]);
+    // five substantial fingers per hand, with knuckles and hooked dark claws
+    for(let f=0;f<5;f++){
+      const fx=(f-2)*.14, len=f===0||f===4?.56:.78;
+      link(fore,[side*.08+fx,-1.55,.55],[side*.08+fx*1.35,-1.55-len,.66],.085,.055,fur2);
+      add(fore,new THREE.SphereGeometry(.075,8,6),fur,[side*.08+fx*1.35,-1.55-len,.66],[1,1,1]);
+      add(fore,new THREE.ConeGeometry(.065,.24,6),claw,[side*.08+fx*1.35,-1.68-len,.68],[1,1,1],[Math.PI,0,0]);
     }
-    const thumb=new THREE.Group();thumb.position.set(side*.2,-1.08,.42);fore.add(thumb);link(thumb,[0,0,0],[side*.2,-.25,.12],.07,.018,bone,6);fingers.push(thumb);
-    WENDIGO.arms.push({shoulder,fore,side,fingers});
+    SHARK.arms.push({shoulder,fore,side});
   }
-  // Long digitigrade legs and split, dark hooves visible below the ragged coat.
-  for(let side of [-1,1]){
-    const hip=[side*.34,.95,0], knee=[side*.48,-.35,.08], ankle=[side*.42,-1.65,.3];
-    link(body,hip,knee,.3,.2,hide,9);ell(body,hide2,knee,[.25,.28,.27],10);link(body,knee,ankle,.19,.12,hide2,8);
-    ell(body,shadow,[side*.42,-1.78,.52],[.25,.2,.42],10);
-    for(let j=0;j<2;j++)add(body,new THREE.ConeGeometry(.11,.42,5),bone,[side*.42+(j-.5)*.16,-1.87,.82],[1,1,1],[Math.PI,0,0]);
+  // long digitigrade legs and split hooves
+  for(const side of [-1,1]){
+    link(torso,[side*.42,1.65,0],[side*.58,.15,.12],.38,.25,fur);
+    link(torso,[side*.58,.15,.12],[side*.62,-1.25,.42],.24,.17,fur2);
+    add(torso,new THREE.BoxGeometry(.48,.34,.72),claw,[side*.62,-1.4,.62],[1,1,1]);
+    for(let k=0;k<2;k++) add(torso,new THREE.ConeGeometry(.13,.5,5),claw,[side*.62+(k?-.13:.13),-1.48,.96],[1,1,1],[Math.PI/2,0,0]);
   }
-  // Ragged strips of dark hide and root-like spines trail from the back.
-  for(let i=0;i<11;i++){const side=i%2?1:-1,y=2.2-(i%5)*.42;link(body,[side*.48,y,-.35],[side*(.7+(i%3)*.12),y-.9-(i%3)*.16,-.62],.1,.015,i%3?hide:hide2,5);}
-  WENDIGO.base={position:dealer3.position.clone(),scale:1.48};WENDIGO.jaw.rotation.x=.04;
+  // ragged fur clumps around shoulders, flanks and spine
+  for(let i=0;i<38;i++){const a=i*2.399,y=.8+(i%9)*.39,r=.62+(i%4)*.08;add(torso,new THREE.ConeGeometry(.12,.65,5),i%3?fur:fur2,[Math.cos(a)*r,y,Math.sin(a)*.42],[1,1,1],[Math.sin(a)*.45,0,Math.cos(a)*.4]);}
+  SHARK.base={position:dealer3.position.clone(),scale:1};
+  SHARK.jaw.rotation.x=.06;
 }
 function restoreDealer() {   // the true ending deleted him piece by piece: restore the root and every mesh
   dealer3.visible = true;
   const parts = h => [h.G, h.upper, h.fore, h.elbow, h.shadow];
   [dealer3, ...hands.flatMap(parts)].forEach(o => { o.visible = true; o.traverse(c => { c.visible = true; if (c.isMesh && c.userData._om) c.material = c.userData._om; }); });
-  robe.visible = false; lap.visible = true; if (WENDIGO.rig) WENDIGO.rig.visible = false;
+  robe.visible = false; lap.visible = true; if (SHARK.rig) SHARK.rig.visible = false;
 }
-function forestAmbienceStart() { /* forest ambience is driven by the existing outdoor sound bed */ }
-function buildWendigoForest() {
-  if (WENDIGO.isl) return;
-  const forest=WENDIGO.isl=new THREE.Group();forest.visible=false;scene.add(forest);
-  const groundMat=std({color:0x17231b,roughness:1}), moss=std({color:0x293a2b,roughness:1}), bark=std({color:0x30271f,roughness:1}), bark2=std({color:0x49382a,roughness:1}), leaf=std({color:0x172b20,roughness:1}), leaf2=std({color:0x243b2a,roughness:1});
-  const floor=new THREE.Mesh(new THREE.CircleGeometry(180,72),groundMat);floor.rotation.x=-Math.PI/2;floor.position.y=-4.55;forest.add(floor);
-  const clearing=new THREE.Mesh(new THREE.CircleGeometry(22,48),moss);clearing.rotation.x=-Math.PI/2;clearing.position.set(0,-4.48,-7);forest.add(clearing);
-  const rng=mulb(90217);
-  for(let i=0;i<118;i++){
-    const a=rng()*Math.PI*2, r=25+Math.sqrt(rng())*112, x=Math.cos(a)*r, z=-7+Math.sin(a)*r;
-    const h=19+rng()*22, rad= .65+rng()*1.1, trunk=new THREE.Mesh(new THREE.CylinderGeometry(rad*.55,rad,h,7),rng()>.5?bark:bark2);
-    trunk.position.set(x,-4.55+h/2,z);trunk.rotation.z=(rng()-.5)*.09;forest.add(trunk);
-    for(let k=0;k<3;k++){
-      const crown=new THREE.Mesh(new THREE.ConeGeometry(4.5+rng()*3,8+rng()*5,7),k%2?leaf:leaf2);
-      crown.position.set(x+(rng()-.5)*2,-4.55+h-2-k*4,z+(rng()-.5)*2);crown.rotation.y=rng()*6.28;forest.add(crown);
-    }
-    for(let b=0;b<3;b++){
-      const branch=new THREE.Mesh(new THREE.CylinderGeometry(.13,.25,5+rng()*4,5),bark2);
-      branch.position.set(x+(rng()-.5)*4,-4.55+h*.62,z+(rng()-.5)*4);branch.rotation.z=(rng()-.5)*1.1;branch.rotation.x=(rng()-.5)*.8;forest.add(branch);
-    }
-  }
-  // Fallen trunks, roots, ferns and stones give the clearing a lived-in forest floor.
-  for(let i=0;i<34;i++){
-    const a=rng()*6.28,r=18+rng()*68,x=Math.cos(a)*r,z=-7+Math.sin(a)*r;
-    const shrub=new THREE.Mesh(new THREE.IcosahedronGeometry(.8+rng()*1.4,1),i%3?leaf: moss);shrub.position.set(x,-3.9,z);shrub.scale.y=.5+rng()*.7;forest.add(shrub);
-    if(i%3===0){const log=new THREE.Mesh(new THREE.CylinderGeometry(.35,.5,7+rng()*5,7),bark);log.position.set(x,-4.1,z);log.rotation.z=Math.PI/2+(rng()-.5)*.4;forest.add(log);}
-  }
-  const fogColor=new THREE.Color(0x101b16);WENDIGO.sky=fogColor;WENDIGO.fog=new THREE.Fog(0x101b16,24,155);
-  const moon=new THREE.DirectionalLight(0x9cae9a,.34);moon.position.set(-25,42,18);forest.add(moon);
-  const fill=new THREE.HemisphereLight(0x526653,0x080d09,.58);forest.add(fill);
-  const mist=new THREE.Mesh(new THREE.PlaneGeometry(260,90),new THREE.MeshBasicMaterial({color:0x9aa78e,transparent:true,opacity:.055,depthWrite:false,side:THREE.DoubleSide}));mist.rotation.x=-Math.PI/2;mist.position.set(0,-2.5,-30);forest.add(mist);
+function oceanStart() {
+  if (muted) return;
+  try { actx = actx || new (window.AudioContext || window.webkitAudioContext)(); const A = actx, buf = A.createBuffer(1, A.sampleRate * 3, A.sampleRate), d = buf.getChannelData(0); let l = 0; for (let i = 0; i < d.length; i++) { l = l * .985 + (Math.random() * 2 - 1) * .08; d[i] = l; }
+    const src = A.createBufferSource(); src.buffer = buf; src.loop = true; const lp = A.createBiquadFilter(); lp.type = "lowpass"; lp.frequency.value = 900; const g = A.createGain(); g.gain.value = .55;
+    const lfo = A.createOscillator(), lg = A.createGain(); lfo.frequency.value = .11; lg.gain.value = .3; lfo.connect(lg); lg.connect(g.gain); src.connect(lp); lp.connect(g); g.connect(A.destination); src.start(); lfo.start(); SHARK.sea = { src, lfo }; } catch (e) {}
 }
-async function wendigoEnter(bo) {
-  buildWendigoForest();restoreDealer();wendigoify();if(WENDIGO.rig)WENDIGO.rig.visible=true;
-  cabin.visible=false;[snow,moonM,moonL,fireL,...ROOM_ONLY].forEach(o=>{if(o)o.visible=false;});
-  WENDIGO.isl.visible=true;scene.background=WENDIGO.sky;scene.fog=WENDIGO.fog;spot.color.set(0x9eae8d);
-  camera.far=2400;camera.fov=62;camera.up.set(0,1,0);camera.position.set(0,cam.y*cam.k,cam.z*cam.k);camera.lookAt(0,1.6,-3);camera.updateProjectionMatrix();
-  if(FIN.tune){try{clearInterval(FIN.tune.timer);FIN.tune.out.gain.setTargetAtTime(0,actx.currentTime,.3);}catch(e){}FIN.tune=null;}
-  FIN.on=false;FIN.door=false;FIN.freeze=false;finDoor.visible=false;stage.classList.remove('frz');endSeq=false;lightsOut=false;endAnim=null;
-  resetStage();dealer3.position.set(0,-.9,-12.4);dealer3.scale.setScalar(1.15);dealer3.rotation.set(0,0,0);Object.assign(LINES,WENDIGO_LINES);WENDIGO.on=true;document.querySelector('.panel.dealer b').textContent='THE WENDIGO';$('say').textContent='';
-  $('inv').style.display='';applySize(3);handBusy=true;IS.t0=performance.now();IS.u=0;phase='room';forestAmbienceStart();
-  bo.innerHTML='';bo.style.background='#000';bo.style.opacity='';await wait(120);bo.style.transition='opacity 2.8s';bo.classList.remove('on');
+function buildIsland() {
+  if (SHARK.isl) return; const isl = SHARK.isl = new THREE.Group(); isl.visible = false; scene.add(isl);
+  const c2 = document.createElement("canvas"); c2.width = c2.height = 128; const x2 = c2.getContext("2d"); x2.fillStyle = "#e6d2a2"; x2.fillRect(0, 0, 128, 128);
+  for (let i = 0; i < 600; i++) { x2.fillStyle = Math.random() < .5 ? "#cdb782" : "#f5e6bd"; x2.fillRect(Math.random() * 128 | 0, Math.random() * 128 | 0, 2, 2); }
+  const sandT = new THREE.CanvasTexture(c2); sandT.encoding = THREE.sRGBEncoding; sandT.wrapS = sandT.wrapT = THREE.RepeatWrapping; sandT.repeat.set(9, 9);
+  const sand = new THREE.Mesh(new THREE.CylinderGeometry(40, 64, 9, 56, 1), std({ map: sandT, roughness: 1 })); sand.position.y = FY - 4.5; sand.receiveShadow = true; isl.add(sand);
+  const SEA = -8.4, wm = std({ color: 0x2a93b8, roughness: .28, metalness: .1, flatShading: true, transparent: true, opacity: .94 });
+  const wg = new THREE.PlaneGeometry(520, 520, 90, 90); wg.rotateX(-Math.PI / 2); const water = new THREE.Mesh(wg, wm); water.position.y = SEA; isl.add(water); SHARK.water = water; SHARK.wbase = Float32Array.from(wg.attributes.position.array);
+  const far = new THREE.Mesh(new THREE.PlaneGeometry(3400, 3400), std({ color: 0x2a93b8, roughness: .4, flatShading: true })); far.rotation.x = -Math.PI / 2; far.position.y = SEA - .3; isl.add(far);
+  const foam = SHARK.foam = new THREE.Mesh(new THREE.RingGeometry(43, 47.5, 64), new THREE.MeshBasicMaterial({ color: 0xffffff, transparent: true, opacity: .5, depthWrite: false })); foam.rotation.x = -Math.PI / 2; foam.position.y = SEA + .12; isl.add(foam);
+  // light: a low golden sun and a blue sky
+  const hemi = new THREE.HemisphereLight(0x9fc4ff, 0x3b6b7a, .8); isl.add(hemi);
+  const sd = new THREE.Vector3(.42, .26, -.87).normalize(), sun = new THREE.DirectionalLight(0xffc48a, 1.25); sun.position.copy(sd).multiplyScalar(120); sun.target.position.set(0, 0, 0); isl.add(sun, sun.target);
+  sun.castShadow = true; sun.shadow.mapSize.set(1024, 1024); Object.assign(sun.shadow.camera, { left: -30, right: 30, top: 30, bottom: -30, near: 10, far: 260 }); sun.shadow.bias = -.0006;
+  // sky dome + sun + clouds
+  const R = 800, skg = new THREE.SphereGeometry(R, 28, 16), sp = skg.attributes.position, sc = new Float32Array(sp.count * 3), top = _rgb(0x2c62b8), mid = _rgb(0x86bce8), hor = _rgb(0xffd9ae);
+  for (let i = 0; i < sp.count; i++) { const s = sp.getY(i) / R, c = s > .3 ? _mix(mid, top, sstep(.3, .9, s)) : _mix(hor, mid, sstep(.0, .3, s)); sc[i * 3] = c[0]; sc[i * 3 + 1] = c[1]; sc[i * 3 + 2] = c[2]; }
+  skg.setAttribute("color", new THREE.BufferAttribute(sc, 3)); const sky = new THREE.Mesh(skg, new THREE.MeshBasicMaterial({ vertexColors: true, side: THREE.BackSide, fog: false, depthWrite: false })); sky.renderOrder = -2; isl.add(sky);
+  const glowT = (() => { const c = document.createElement("canvas"); c.width = c.height = 128; const x = c.getContext("2d"), g = x.createRadialGradient(64, 64, 0, 64, 64, 64); g.addColorStop(0, "rgba(255,244,210,1)"); g.addColorStop(.25, "rgba(255,226,160,.7)"); g.addColorStop(1, "rgba(255,200,120,0)"); x.fillStyle = g; x.fillRect(0, 0, 128, 128); return new THREE.CanvasTexture(c); })();
+  const glow = new THREE.Mesh(new THREE.PlaneGeometry(520, 520), new THREE.MeshBasicMaterial({ map: glowT, transparent: true, blending: THREE.AdditiveBlending, depthWrite: false, fog: false })); glow.position.copy(sd).multiplyScalar(700); glow.lookAt(0, 0, 0); isl.add(glow);
+  const cm = new THREE.MeshBasicMaterial({ color: 0xfff1e0, transparent: true, opacity: .92, fog: false, depthWrite: false }), rnd = mulb(77);
+  for (let i = 0; i < 12; i++) { const cg = new THREE.Group(), a = rnd() * 6.28, d = 380 + rnd() * 260; for (let j = 0; j < 5; j++) { const m = new THREE.Mesh(new THREE.SphereGeometry(30 + rnd() * 25, 8, 6), cm); m.scale.y = .34; m.position.set((j - 2) * 42, rnd() * 12, rnd() * 20); cg.add(m); } cg.position.set(Math.sin(a) * d, 120 + rnd() * 90, Math.cos(a) * d); cg.rotation.y = a; isl.add(cg); }
+  // palms and rocks
+  const trunkM = std({ color: 0x7a5535, roughness: 1, flatShading: true }), leafM = std({ color: 0x2f8a4a, roughness: .8, flatShading: true, side: THREE.DoubleSide });
+  const palm = (x, z, lean, sc2) => { const g = new THREE.Group(), cv = new THREE.CatmullRomCurve3([new THREE.Vector3(0, 0, 0), new THREE.Vector3(lean * .25, 7, 0), new THREE.Vector3(lean * .8, 14, 0), new THREE.Vector3(lean * 1.7, 20, 0)]);
+    const tm = new THREE.Mesh(new THREE.TubeGeometry(cv, 10, .7, 6), trunkM); tm.castShadow = true; g.add(tm); const top = new THREE.Group(); top.position.set(lean * 1.7, 20, 0); g.add(top);
+    for (let i = 0; i < 9; i++) { const fg = new THREE.Group(); fg.rotation.y = i * .7 + rnd() * .3; const fr = new THREE.Mesh(new THREE.ConeGeometry(1, 11, 3).translate(0, 5.5, 0), leafM); fr.scale.set(.2, 1, 1.5); fr.rotation.z = 1.05 + rnd() * .35; fr.castShadow = true; fg.add(fr); top.add(fg); }
+    [-1, 1].forEach(s => { const nut = new THREE.Mesh(new THREE.SphereGeometry(.6, 6, 5), std({ color: 0x4a3420, roughness: .8 })); nut.position.set(s * .6, -.8, .3); top.add(nut); });
+    g.position.set(x, FY - .3, z); g.scale.setScalar(sc2); g.rotation.y = rnd() * 6; isl.add(g); };
+  palm(-26, -26, 4, 1.1); palm(30, -22, -5, 1); palm(-30, 22, 3.5, .9); palm(26, 26, -4, 1.05); palm(4, -37, 2, .8);
+  const rm = std({ color: 0x7c828a, roughness: .95, flatShading: true });
+  for (let i = 0; i < 14; i++) { const a = rnd() * 6.28, d = 31 + rnd() * 12, s = 1.2 + rnd() * 2.4, r = new THREE.Mesh(new THREE.DodecahedronGeometry(s, 0), rm); r.position.set(Math.sin(a) * d, FY + s * .15, Math.cos(a) * d); r.scale.y = .6; r.rotation.set(rnd(), rnd(), rnd()); r.castShadow = r.receiveShadow = true; isl.add(r); }
+  // the fin that circles the island
+  const fg = SHARK.fin = new THREE.Group(), fm = std({ color: 0x55656f, roughness: .4, flatShading: true }), f1 = new THREE.Mesh(new THREE.ConeGeometry(1.5, 4.6, 3), fm); f1.scale.x = .18; f1.rotation.x = -.35; f1.position.y = 1.6; fg.add(f1);
+  const wk = new THREE.MeshBasicMaterial({ color: 0xffffff, transparent: true, opacity: .42, depthWrite: false, side: THREE.DoubleSide });
+  [-1, 1].forEach(s => { const w = new THREE.Mesh(new THREE.PlaneGeometry(1.1, 24), wk); w.rotation.x = -Math.PI / 2; w.rotation.z = s * .2; w.position.set(s * 2.2, .1, -12); fg.add(w); }); isl.add(fg);
+  SHARK.sky = new THREE.Color(0xf2d2aa); SHARK.fog = new THREE.Fog(0xe6c9a6, 160, 900);
 }
-(function wendigoLoop(t){
-  requestAnimationFrame(wendigoLoop);if(!WENDIGO.on||!WENDIGO.jaw)return;
-  if(IS.u<1){IS.u=clamp01((performance.now()-IS.t0)/IS.dur);if(IS.u>=1){handBusy=false;say(pick(LINES.start));}}
-  if(H.on&&H.mode==='place'){} else if(BITE.on)WENDIGO.jaw.rotation.x=BITE.open;else{
-    WENDIGO.jaw.rotation.x=.035+.018*Math.sin(t*.0017);
-    if(WENDIGO.headPivot){WENDIGO.headPivot.rotation.x=-.025+.025*Math.sin(t*.00065);WENDIGO.headPivot.rotation.y=.035*Math.sin(t*.00042);}
-    if(WENDIGO.rig)WENDIGO.rig.position.y=.035*Math.sin(t*.00075);
-    if(WENDIGO.arms)WENDIGO.arms.forEach(({shoulder,fore,side,fingers})=>{
-      shoulder.rotation.x=-.06+.11*Math.sin(t*.00082+side*.8);shoulder.rotation.z=side*(.045+.035*Math.sin(t*.0011+side));
-      fore.rotation.x=.08+.16*Math.sin(t*.0009+side*1.4);fore.rotation.z=-side*(.04+.04*Math.sin(t*.0013));
-      if(fingers)fingers.forEach((f,i)=>{f.rotation.x=.08+.12*Math.sin(t*.0015+i*.7+side);});
-    });
+async function islandEnter(bo) {
+  if(!SHARK.built)sharkify();
+  if(SHARK.rig.parent)SHARK.rig.parent.remove(SHARK.rig);
+  scene.add(SHARK.rig);cabin.visible=false;
+  [snow,moonM,moonL,fireL,...ROOM_ONLY].forEach(o=>{if(o)o.visible=false;});
+  table.visible=false;
+  if(!SHARK.isl){
+    const g=SHARK.isl=new THREE.Group();scene.add(g);
+    const mat=c=>std({color:c,roughness:.96,flatShading:true});
+    const ground=new THREE.Mesh(new THREE.CircleGeometry(34,64),mat(0x172018));ground.rotation.x=-Math.PI/2;ground.position.y=-.48;g.add(ground);
+    const slab=new THREE.Mesh(new THREE.BoxGeometry(13.4,.48,13.4),mat(0x343a38));slab.position.set(0,-.22,1.2);g.add(slab);
+    const top=new THREE.Mesh(new THREE.BoxGeometry(13.65,.12,13.65),mat(0x31412a));top.position.set(0,.08,1.2);g.add(top);
+    for(let i=0;i<24;i++){let a=i*2.399,r=9+(i%4)*2,x=Math.cos(a)*r,z=1.2+Math.sin(a)*r;let root=new THREE.Mesh(new THREE.CylinderGeometry(.14,.42,4+(i%3),6),mat(0x30271f));root.position.set(x,-.15,z);root.rotation.z=Math.cos(a)*.35;root.rotation.x=Math.sin(a)*.35;g.add(root);}
+    const bark=mat(0x211c18),leaf=mat(0x101c17);
+    for(let i=0;i<22;i++){let a=i*Math.PI*2/22,r=25,x=Math.cos(a)*r,z=1.2+Math.sin(a)*r,tr=new THREE.Mesh(new THREE.CylinderGeometry(.5,.9,18,7),bark),cr=new THREE.Mesh(new THREE.ConeGeometry(5,12,7),leaf);tr.position.set(x,8,z);cr.position.set(x,17,z);g.add(tr,cr);}
+    const moon=new THREE.PointLight(0xb7c9e8,2,70);moon.position.set(-5,17,1);g.add(moon);
   }
+  SHARK.isl.visible=true;scene.background=new THREE.Color(0x080d0c);scene.fog=new THREE.Fog(0x080d0c,28,92);
+  camera.far=180;camera.fov=55;camera.position.set(0,7.4,19.5);camera.lookAt(0,1.9,1.2);camera.updateProjectionMatrix();
+  FIN.on=false;FIN.door=false;FIN.freeze=false;finDoor.visible=false;stage.classList.remove("frz");endSeq=false;lightsOut=false;endAnim=null;
+  resetStage();SHARK.on=true;dealer3.position.set(0,-.55,-8.7);dealer3.scale.setScalar(1.05);dealer3.rotation.set(0,Math.PI,0);SHARK.rig.position.set(0,0,-8.7);SHARK.rig.rotation.set(0,0,0);SHARK.rig.scale.setScalar(1.0);
+  dealer3.children.forEach(o=>{if(o!==SHARK.rig)o.visible=false;});
+  Object.assign(LINES,SHARK_LINES);document.querySelector(".panel.dealer b").textContent="THE WENDIGO";$("say").textContent="";
+  table.visible=false;boardMesh.position.set(0,.105,1.2);bellG.position.set(6.6,-.05,1.4);
+  $("inv").style.display="";applySize(3);handBusy=true;IS.t0=performance.now();IS.u=0;phase="room";
+  bo.innerHTML="";bo.style.background="#000";bo.style.opacity="";await wait(120);bo.style.transition="opacity 2.8s";bo.classList.remove("on");
+}
+(function sharkLoop(t){
+ requestAnimationFrame(sharkLoop);if(!SHARK.on||!SHARK.rig)return;
+ if(IS.u<1){IS.u=clamp01((performance.now()-IS.t0)/IS.dur);if(IS.u>=1){handBusy=false;say(pick(LINES.start));}}
+ if(SHARK.headPivot){SHARK.headPivot.rotation.x=-.025+.035*Math.sin(t*.0008);SHARK.headPivot.rotation.y=.045*Math.sin(t*.00047);}
+ if(SHARK.arms)SHARK.arms.forEach(({shoulder,fore,side})=>{shoulder.rotation.x=-.04+.045*Math.sin(t*.0011+side*.8);fore.rotation.x=.025+.055*Math.sin(t*.0013+side);});
+ if(SHARK.jaw)SHARK.jaw.rotation.x=.025+.025*Math.max(0,Math.sin(t*.0018));
 })(0);
 const BITE = { on: false, k: 0, open: .2, lean: .3, q0: new THREE.Quaternion().setFromEuler(new THREE.Euler(-.3, 0, 0)), q1: new THREE.Quaternion() }, _bv = new THREE.Vector3(), _b0 = new THREE.Vector3(), _bd = new THREE.Vector3(), _bp = new THREE.Vector3();
 function biteApply() {
-  if (!WENDIGO.rig) return;
+  if (!SHARK.rig) return;
   const k=clamp01(BITE.k);
   // He coils back, rises over the table, then launches straight at the player.
   const coil=sstep(0,.27,k), rise=sstep(.22,.58,k);
   const strike=sstep(.60,.88,k), recoil=sstep(.94,1,k);
   const forward= -coil*.38 + strike*2.35;
-  WENDIGO.rig.position.set(0, rise*.72 + strike*.18, forward);
-  WENDIGO.torso.rotation.x = -.04 - rise*.24 - strike*.22 + recoil*.12;
-  WENDIGO.headPivot.rotation.x = -.03 - rise*.18 - strike*.38 + recoil*.2;
-  WENDIGO.headPivot.rotation.y = Math.sin(k*Math.PI)*.055;
-  WENDIGO.arms.forEach(({shoulder,fore,side})=>{
+  SHARK.rig.position.set(0, rise*.72 + strike*.18, forward);
+  SHARK.torso.rotation.x = -.04 - rise*.24 - strike*.22 + recoil*.12;
+  SHARK.headPivot.rotation.x = -.03 - rise*.18 - strike*.38 + recoil*.2;
+  SHARK.headPivot.rotation.y = Math.sin(k*Math.PI)*.055;
+  SHARK.arms.forEach(({shoulder,fore,side})=>{
     shoulder.rotation.x = -.08 - rise*.5 - strike*.36 + recoil*.12;
     shoulder.rotation.z = side*(.1 + rise*.24 + strike*.2);
     fore.rotation.x = -.08 - rise*.42 - strike*.45 + recoil*.15;
   });
   // Mouth opens wide during the strike and snaps shut at impact.
   BITE.open = k < .91 ? .08 + .94*sstep(.18,.72,k) : .98*(1-sstep(.91,1,k));
-  WENDIGO.jaw.rotation.x=BITE.open;
+  SHARK.jaw.rotation.x=BITE.open;
   dealer3.updateMatrixWorld(true);
 }
 function biteCam(np,lt) {
   const k=clamp01(BITE.k), strike=sstep(.60,.9,k);
-  const head=WENDIGO.headPivot;
+  const head=SHARK.headPivot;
   if (!head) return;
   head.getWorldPosition(_bv);
   const target=new THREE.Vector3(_bv.x,_bv.y-.8,_bv.z-.35);
@@ -2707,9 +2711,9 @@ function biteCam(np,lt) {
     np.z += Math.sin(k*247)*.1*shake;
   }
 }
-async function wendigoAttack(s) {
+async function sharkBite(s) {
   endAnim="lose"; lightsOut=false; handBusy=true; $("hud").style.display="none"; outAudioStart();
-  say("The path ends here.");
+  say("Time is up. Hold still.");
   await wait(900);
   BITE.on=true; BITE.k=0; BITE.open=.08; BITE.hit=false;
   const t0=performance.now(),D=1900;
@@ -2721,7 +2725,7 @@ async function wendigoAttack(s) {
       if(u<1) requestAnimationFrame(tick); else res();
     })();
   });
-  BITE.open=0; WENDIGO.jaw.rotation.x=0; thud(true);
+  BITE.open=0; SHARK.jaw.rotation.x=0; thud(true);
   outBurst(2600,.3,.6,1.5); outBurst(260,.6,.7,.8);
   setTimeout(()=>{thud(true);outBurst(1800,.25,.5,1.2);},220);
   const bo=$("blackout"); bo.style.transition="none"; bo.style.background="#7a0a12";
@@ -2732,19 +2736,95 @@ async function wendigoAttack(s) {
   document.addEventListener("keydown",e=>{if(e.code==="Space"||e.code==="Enter")go();});
   bo.style.pointerEvents="auto";bo.onclick=go;setTimeout(go,12000);
 }
-/* ---------- WENDIGO BOSS ENDING ---------- */
-async function wendigoWin(){
-  if(window.__WENDIGO_WIN_RUNNING)return;window.__WENDIGO_WIN_RUNNING=true;handBusy=true;
-  try{
-    say('The clearing is yours.');await wait(1200);stage.classList.add('shake');thud(true);await wait(500);
-    const bo=$('blackout');bo.style.transition='opacity 1.8s';bo.style.background='#020604';bo.classList.add('on');
-    if(WENDIGO.rig){WENDIGO.rig.visible=true;WENDIGO.rig.rotation.y=Math.PI;}
-    await wait(1900);bo.innerHTML='<div style="position:absolute;inset:0;display:flex;align-items:center;justify-content:center;color:#b9c9b4;font-size:13px;letter-spacing:.22em;text-align:center;padding:24px;line-height:2.4">THE WENDIGO HAS RETURNED TO THE TREES.<br>THE PATH IS OPEN.<br><br><span style="opacity:.6">PRESS SPACE TO START OVER</span></div>';
-    const go=()=>location.reload();document.addEventListener('keydown',e=>{if(e.code==='Space'||e.code==='Enter')go();});bo.style.pointerEvents='auto';bo.onclick=go;setTimeout(go,12000);
-  }catch(e){console.error('Wendigo ending failed:',e);}
+/* ---------- SECOND TABLE: cinematic continuation and browser test hooks ---------- */
+let SECOND = { overlay:null, giant:null, phase:"idle" };
+function secondOverlay(){
+ if(SECOND.overlay) return SECOND.overlay;
+ const el=document.createElement('div'); el.id='secondEnding';
+ el.style.cssText='position:absolute;inset:0;z-index:30;display:none;overflow:hidden;background:#020208;color:#eee;font:12px/1.9 monospace;letter-spacing:.18em;text-align:center';
+ el.style.pointerEvents='none';
+ el.innerHTML='<div class="stars"></div><div class="sun"><svg viewBox="0 0 300 300" width="min(48vw,340px)"><defs><radialGradient id="sunGlow"><stop offset="0" stop-color="#fff0c9"/><stop offset=".68" stop-color="#d9b88c"/><stop offset="1" stop-color="#8e604b"/></radialGradient></defs><circle cx="150" cy="150" r="105" fill="url(#sunGlow)"/><g class="sunCracks" stroke="#17131a" stroke-width="5" stroke-linecap="round" stroke-linejoin="round" fill="none"><path d="M150 45L145 88 158 111 145 139 163 163 151 190 159 222 150 255M145 88L112 105 121 132 94 151 75 178M158 111L190 91 181 121 211 140 229 166M145 139L116 164 128 191 105 218M163 163L194 177 181 204 205 228"/></g></svg></div><div class="caption"></div>';
+ const css=document.createElement('style'); css.textContent='#secondEnding{background:transparent!important}#secondEnding .stars{position:absolute;inset:0;background-image:radial-gradient(white 1px,transparent 1.5px),radial-gradient(#9ca8d8 1px,transparent 1.5px);background-size:43px 43px,71px 71px;opacity:.16}#secondEnding .sun{position:absolute;left:50%;top:17%;transform:translate(-50%,-50%) scale(.78);opacity:0;transition:transform 2.4s cubic-bezier(.2,.8,.2,1),opacity 1.2s;filter:drop-shadow(0 0 24px #dca76a);width:min(48vw,340px)}#secondEnding.cracking .sun{opacity:1;transform:translate(-50%,-50%) scale(1.18) rotate(5deg)}#secondEnding .sunCracks{stroke-dasharray:520;stroke-dashoffset:520}#secondEnding.cracking .sunCracks{animation:sunSplit 1.8s ease-out forwards}#secondEnding .caption{position:absolute;left:8%;right:8%;bottom:12%;white-space:pre-line;text-shadow:0 0 12px #fff}#secondEnding.escape{background:repeating-linear-gradient(0deg,rgba(5,5,10,.65) 0 3px,rgba(23,23,35,.65) 4px 5px)!important;animation:secondGlitch .13s steps(2) infinite}#secondEnding.escape .stars{opacity:.55}@keyframes sunSplit{to{stroke-dashoffset:0}}@keyframes secondGlitch{25%{transform:translate(4px,-2px)}50%{transform:translate(-3px,2px)}}';
+ document.head.appendChild(css); stage.appendChild(el); SECOND.overlay=el; return el;
 }
+function secondShow(message,cls=''){const e=secondOverlay();e.style.display='block';e.className=cls;e.querySelector('.caption').textContent=message;return e;}
+function secondSunCrack(){SECOND.phase='sun-crack';const e=secondShow('THE SKY IS NOT REAL.');e.classList.add('cracking');}
+function secondSharkVanish(){SECOND.phase='shark-vanish';if(SHARK.rig)SHARK.rig.visible=false;if(SHARK.isl)SHARK.isl.visible=false;dealer3.visible=false;const e=secondShow('LOOK UP.');e.classList.add('cracking');}
+function secondEscape(){SECOND.phase='simulation-escape';const e=secondShow('SIGNAL LOST\nWORLD BOUNDARY BREACHED\nRENDERING OUTSIDE ENVIRONMENT…','escape');e.querySelector('.sun').style.display='none';}
+function secondGiant(){
+ SECOND.phase='giant-reveal';const e=secondShow('YOU WERE NEVER PLAYING THE FINAL GAME.\n\nTHE ANGEL HAS ARRIVED.');e.querySelector('.sun').style.display='none';
+ if(!SECOND.giant){
+  const g=new THREE.Group();
+  const cloth=new THREE.MeshStandardMaterial({color:0xe8e3d2,roughness:.88,metalness:.03});
+  const cloth2=new THREE.MeshStandardMaterial({color:0xc4a96d,roughness:.72,metalness:.12});
+  const ivory=new THREE.MeshStandardMaterial({color:0xfff6df,roughness:.28,metalness:.05,emissive:0x5c4820,emissiveIntensity:.16});
+  const dark=new THREE.MeshStandardMaterial({color:0x4a3820,roughness:.42,emissive:0x8b6a2c,emissiveIntensity:.35});
+  const brass=new THREE.MeshStandardMaterial({color:0xffd77a,roughness:.3,metalness:.7,emissive:0x8b5a12,emissiveIntensity:.32});
+  const add=(geo,mat,pos,scale,rot)=>{const m=new THREE.Mesh(geo,mat);m.position.set(...pos);if(scale)m.scale.set(...scale);if(rot)m.rotation.set(...rot);g.add(m);return m;};
+  const link=(a,b,r1,r2,mat)=>{const A=new THREE.Vector3(...a),B=new THREE.Vector3(...b),d=new THREE.Vector3().subVectors(B,A);const m=new THREE.Mesh(new THREE.CylinderGeometry(r2,r1,d.length(),12,1),mat);m.position.copy(A).add(B).multiplyScalar(.5);m.quaternion.setFromUnitVectors(new THREE.Vector3(0,1,0),d.normalize());g.add(m);return m;};
+  // A layered, tapering ceremonial coat rather than a single cone-shaped body.
+  add(new THREE.CylinderGeometry(1.25,3.8,13,12,1),cloth,[0,9.1,0],[1,1,1],[0,0,0]);
+  add(new THREE.ConeGeometry(5.1,8.5,12,1),cloth2,[0,12.3,0],[1,.72,.72],[0,0,0]);
+  add(new THREE.BoxGeometry(7.7,1.15,2.1),cloth, [0,15.2,0],[1,1,1],[0,0,0]);
+  // Three pairs of enormous feathered wings: beautiful at first glance, unsettling in scale.
+  const featherMat=new THREE.MeshStandardMaterial({color:0xfff7e7,roughness:.78,emissive:0x4a3b20,emissiveIntensity:.08,side:THREE.DoubleSide});
+  const featherGold=new THREE.MeshStandardMaterial({color:0xe2c27e,roughness:.62,metalness:.12});
+  for(const side of [-1,1]){
+   for(let pair=0;pair<3;pair++){
+    const y=15.0-pair*1.35, spread=pair===0?1:pair===1?.82:.66, z=-1.05-pair*.16;
+    add(new THREE.SphereGeometry(1,20,14),featherMat,[side*(3.25+pair*.22),y,z],[2.65*spread,1.05,.24],[0,0,-side*.34]);
+    for(let j=0;j<8;j++){
+     const t=j/7, x=side*(3.6+pair*.2+t*3.4*spread), fy=y+1.35-t*2.35;
+     add(new THREE.SphereGeometry(1,12,10),j%3===0?featherGold:featherMat,[x,fy,z-.12],[.34,.34+(.22*t),.13],[0,0,-side*(.35+t*.55)]);
+    }
+   }
+  }
+  // Neck and a narrow, unnervingly tall head.
+  add(new THREE.CylinderGeometry(.72,.9,2.2,12),dark,[0,16.3,.05]);
+  add(new THREE.SphereGeometry(1.75,24,18),cloth,[0,18.3,0],[.82,1.2,.72]);
+  // The porcelain face is a sculpted, elongated mask with a sharp lower point.
+  add(new THREE.SphereGeometry(1.48,32,24),ivory,[0,18.45,.95],[.82,1.08,.32]);
+  add(new THREE.ConeGeometry(.48,1.45,4),ivory,[0,17.05,1.08],[1,1, .48],[Math.PI,0,Math.PI/4]);
+  // Deep, narrow eye cavities and a hairline fracture down the mask.
+  add(new THREE.BoxGeometry(.52,.12,.08),dark,[-.62,18.72,1.26],[1,1,1],[0,0,-.12]);
+  add(new THREE.BoxGeometry(.52,.12,.08),dark,[.62,18.72,1.26],[1,1,1],[0,0,.12]);
+  const crackMat=new THREE.LineBasicMaterial({color:0x6f6258});
+  const crackPts=[[0,19.5,1.285],[-.08,19.12,1.29],[.04,18.86,1.29],[-.06,18.56,1.29],[.08,18.28,1.27],[0,17.72,1.2]].map(p=>new THREE.Vector3(...p));
+  g.add(new THREE.Line(new THREE.BufferGeometry().setFromPoints(crackPts),crackMat));
+  // A thin broken halo/crown behind the head.
+  const halo=new THREE.Mesh(new THREE.TorusGeometry(2.15,.075,8,48),brass);halo.position.set(0,19.15,-.35);halo.rotation.x=.22;g.add(halo);
+  const halo2=new THREE.Mesh(new THREE.TorusGeometry(2.55,.035,8,64),ivory);halo2.position.set(0,19.15,-.48);halo2.rotation.set(.72,.18,.12);g.add(halo2);
+  for(let i=0;i<5;i++){const a=-1.05+i*.52;const tip=add(new THREE.ConeGeometry(.16,1.25,5),brass,[Math.sin(a)*2.12,20.2,Math.cos(a)*.35-.35],[1,1,1],[0,0,-a*.18]);}
+  // Long arms descend to the board; the hands are deliberately oversized and still.
+  link([-3.45,15.1,0],[-4.25,11.4,.8],1.05,.78,cloth2);
+  link([-4.25,11.4,.8],[-4.75,7.2,2.4],.78,.52,cloth);
+  link([3.45,15.1,0],[4.25,11.4,.8],1.05,.78,cloth2);
+  link([4.25,11.4,.8],[4.75,7.2,2.4],.78,.52,cloth);
+  add(new THREE.SphereGeometry(.92,18,14),cloth2,[-4.75,6.85,2.65],[1.05,.48,1.25]);
+  add(new THREE.SphereGeometry(.92,18,14),cloth2,[4.75,6.85,2.65],[1.05,.48,1.25]);
+  for(let side of [-1,1]) for(let j=0;j<4;j++){
+   const x=side*4.75+(j-1.5)*.34;
+   link([side*4.75,6.8,3.05],[x,5.25,3.65],.19,.11,cloth2);
+  }
+  // The board is a real focal point, framed by a heavy dark table and brass edge.
+  add(new THREE.BoxGeometry(21,.72,15),new THREE.MeshStandardMaterial({color:0x171411,roughness:.7}),[0,3.1,-1.7]);
+  add(new THREE.BoxGeometry(21.3,.16,15.3),brass,[0,3.52,-1.7]);
+  const lineMat=new THREE.LineBasicMaterial({color:0x9b8060,transparent:true,opacity:.8});
+  for(let i=0;i<9;i++){const x=-8+i*2,z=-7+i*1.25;g.add(new THREE.Line(new THREE.BufferGeometry().setFromPoints([new THREE.Vector3(x,3.62,-8.7),new THREE.Vector3(x,3.62,5.3)]),lineMat));g.add(new THREE.Line(new THREE.BufferGeometry().setFromPoints([new THREE.Vector3(-10,3.62,z-1.7),new THREE.Vector3(10,3.62,z-1.7)]),lineMat));}
+  for(let i=0;i<7;i++){const stone=add(new THREE.SphereGeometry(.72,20,14),new THREE.MeshStandardMaterial({color:i%2?0xe8e4d8:0x08090c,roughness:.24,metalness:.08}),[-6+(i%4)*3,4.05,-5+Math.floor(i/4)*3],[1,.42,1]);}
+  // Small shoulder plates and hanging strips break up the silhouette.
+  for(const side of [-1,1]){
+   add(new THREE.SphereGeometry(1.35,16,12),cloth2,[side*3.25,14.8,-.05],[1.25,.62,1.05],[0,0,side*.18]);
+   add(new THREE.BoxGeometry(.42,6.8,.24),cloth2,[side*2.35,9.4,.85],[1,1,1],[0,0,side*.12]);
+  }
+  g.position.set(0,-7,-24);scene.add(g);SECOND.giant=g;
+ }
+ SECOND.giant.visible=true;FIN.freeze=true;camera.position.set(0,14.5,18);camera.lookAt(0,5,-24);renderer.render(scene,camera);
+}
+function secondStartGame(){const e=secondOverlay();e.style.display='none';SECOND.phase='giant-game';FIN.freeze=false;SHARK.on=false;if(SHARK.rig)SHARK.rig.visible=false;if(SHARK.isl)SHARK.isl.visible=false;if(SECOND.giant)SECOND.giant.visible=true;dealer3.visible=false;scene.background=new THREE.Color(0x03030a);scene.fog=new THREE.Fog(0x03030a,35,110);document.querySelector('.panel.dealer b').textContent='THE SUN ANGEL';say('The heavens are watching. Your move.');stones.forEach(m=>{if(m)m.scale.setScalar(2.5);});}
+async function sharkWin(){ if(SECOND.phase!=="idle") return; SECOND.phase="wendigo-won"; say("The forest has chosen you."); stage.classList.add("shake"); thud(true); await wait(900); showOver(Game.state,"win"); }
 // Developer preview: skip Cabin gameplay, but play its Key ending and full forest walk.
-// The Wendigo clearing is left playable; its genuine win ends the forest encounter.
+// The Wendigo board is left playable on the forest floor.
 window.GOTOE_TEST = Object.freeze({
   async startAfterCabin() {
     if (window.__GOTOE_AFTER_CABIN_RUNNING) return "The post-Cabin sequence is already running.";
@@ -2759,13 +2839,13 @@ window.GOTOE_TEST = Object.freeze({
     try {
       await waitFor(() => ST.ready && renderer && scene && camera);
       // Run the real Key finale and open its exit. finOpen() runs outsideRun(),
-      // which contains the complete forest walk, follow sequence, and Wendigo clearing entrance.
+      // which contains the complete forest walk, approach, and island entrance.
       await finale();
       await waitFor(() => FIN.door && finDoor.visible, 10000);
       await finOpen();
-      // Let the Wendigo's entrance animation finish before handing control to the player.
-      await waitFor(() => WENDIGO.on && IS.u >= 1 && !handBusy, 25000);
-      return "Ready: Cabin gameplay skipped; Key ending, forest walk, Wendigo reveal completed. Follow the Wendigo into the clearing and play its board. No leaderboard entry is made.";
+      // Let the Shark's entrance animation finish before handing control to the player.
+      await waitFor(() => SHARK.on && IS.u >= 1 && !handBusy, 25000);
+      return "Ready: Cabin gameplay skipped; Key ending, exit, forest walk, and Wendigo clearing completed. Play the forest-floor GoToe board. No leaderboard entry is made.";
     } catch (e) {
       console.error("GoToe post-Cabin preview stopped:", e);
       return "The sequence stopped. Check the browser console for the error.";
@@ -2781,7 +2861,7 @@ $("getUp").onclick = async () => {   // a full restart: fade out, then reload th
   else { bo.classList.add("on"); await wait(900); }
   location.reload();
 };
-function who(p) { return !botSide ? (p === 1 ? "BLACK" : "WHITE") : p === 3 - botSide ? "YOU" : WENDIGO.on ? "WENDIGO" : "DEALER"; }
+function who(p) { return !botSide ? (p === 1 ? "BLACK" : "WHITE") : p === 3 - botSide ? "YOU" : SHARK.on ? "WENDIGO" : "DEALER"; }
 const komiOf = p => p === 2 ? Game.KOMI : 0;   // White (the second player) gets komi, as in Go
 const komiTxt = p => komiOf(p) ? ` + ${komiOf(p)} komi` : "";
 function render() {
