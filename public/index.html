@@ -1600,9 +1600,10 @@ const LS = { get: k => { try { return localStorage.getItem(k); } catch (e) { ret
 const Ring = { on: LS.get("goToeRingWon") === "1", t0: 0 }, Key = { on: LS.get("goToeKey") === "1" };   // the ring only survives the reload that follows a WIN (a one-shot token); any refresh, loss or draw loses it
 LS.del("goToeRingWon"); LS.del("goToeRing");
 window.GOTOE_HAS_KEY = () => Key.on;
-/* ---------- THE SHOTGUN: bolted to the back wall behind the dealer, held by two brackets and a padlock. The KEY opens it (and the door). No hands:
-   the key flies to the lock, turns, the padlock drops, the brackets swing open and the gun floats out to you. Saved: goToeShotgun. ---------- */
-const SG = { has: LS.get("goToeShotgun") === "1", busy: false, cur: false, arms: [], lock: null, sh: null, kw: null };
+/* ---------- THE SHOTGUN: it can ONLY be claimed after the player wins a game while carrying the key. The key alone does not unlock it. ---------- */
+const SG = { unlocked: LS.get("goToeShotgunUnlocked") === "1", has: LS.get("goToeShotgun") === "1", busy: false, cur: false, arms: [], lock: null, sh: null, kw: null };
+// Remove any legacy shotgun save that predates the explicit key-win unlock flag.
+if (!SG.unlocked) { SG.has = false; LS.del("goToeShotgun"); }
 const sgG = new THREE.Group(), sgGun = new THREE.Group(); sgG.position.set(0, 10.5, CZ0 + .6); scene.add(sgG); sgG.add(sgGun);
 const sgMetal = std({ color: 0x2b2d31, metalness: .85, roughness: .35 }), sgWood = std({ color: 0x5a3517, roughness: .7 }), sgIron = std({ color: 0x6b6e73, metalness: .9, roughness: .4 }), sgBrass = std({ color: 0xc8a24a, metalness: .85, roughness: .3 });
 const sgM = (geo, mat, x, y, z, p, rx = 0, ry = 0, rz = 0) => { const m = new THREE.Mesh(geo, mat); m.position.set(x, y, z); m.rotation.set(rx, ry, rz); p.add(m); return m; };
@@ -1622,7 +1623,7 @@ sgSet(SG.has);
 const sgOK = () => phase === "room" && !FIN.on && !endSeq && !Tut.on && !Game.state.over;
 const sgHit = () => !SG.has && sgOK() && ray.intersectObject(sgG, true).length > 0;
 function sgAim() { const h = !SG.busy && sgHit(); if (h) { renderer.domElement.style.cursor = "pointer"; SG.cur = true; } else if (SG.cur) { SG.cur = false; renderer.domElement.style.cursor = "default"; } }
-function sgClick() { if (SG.busy) return true; if (!sgHit()) return false; if (Key.on) sgOpen(); else narr("the shotgun is locked to the wall. a key would open it.", 2600); return true; }
+function sgClick() { if (SG.busy) return true; if (!sgHit()) return false; if (SG.unlocked) sgOpen(); else narr("the shotgun will not open. win a game while carrying the key first.", 3000); return true; }
 const sgTw = (ms, f) => new Promise(r => { const t0 = performance.now(); (function k() { const u = clamp01((performance.now() - t0) / ms); f(u); u < 1 ? requestAnimationFrame(k) : r(); })(); });
 async function sgOpen() {
   SG.busy = true; const V = THREE.Vector3, lk = SG.lock; sgG.updateMatrixWorld(true);
@@ -1651,7 +1652,7 @@ function loseRing() {   // losing to the dealer while wearing the ring takes it 
 }
 function resetAll() { resetProgress(); return Online.resetGlobal(); }   // this device AND the global leaderboard (your own row only)
 function resetProgress() {   // the RESET card: this device's leaderboard rows, the ring and the key. (The global leaderboard lives on the server and is not touched.)
-  [3, 4].forEach(m => { try { localStorage.removeItem(lbKey(m)); } catch (e) {} }); ["goToeRing", "goToeRingWon", "goToeKey", "goToeShotgun", "goToeLastName"].forEach(LS.del); Ring.on = false; Key.on = false; SG.has = false; sgSet(false); refreshInv();
+  [3, 4].forEach(m => { try { localStorage.removeItem(lbKey(m)); } catch (e) {} }); ["goToeRing", "goToeRingWon", "goToeKey", "goToeShotgun", "goToeShotgunUnlocked", "goToeLastName"].forEach(LS.del); Ring.on = false; Key.on = false; SG.unlocked = false; SG.has = false; sgSet(false); refreshInv();
 }
 const ringObj = new THREE.Group(); ringObj.position.set(-6.3, .14, 6.3);
 const ringBand = new THREE.Mesh(new THREE.TorusGeometry(.34, .085, 10, 28), std({ color: 0xd4a93c, roughness: .25, metalness: .9, emissive: 0x553300, emissiveIntensity: .5 })); ringBand.rotation.x = Math.PI / 2;
@@ -2212,7 +2213,7 @@ function onEnd(s) {
   if (kind === "win" && Ring.on && botSide) LS.set("goToeRingWon", "1");   // only a win carries the ring through the reload
   if (kind === "draw" && Ring.on) loseRing();
   if (kind === "lose") { if (Ring.on) loseRing(); loseSequence(s); return; }
-  if (kind === "win" && botSide && Key.on) { finale(); return; }   // winning while you hold the key: the true ending
+  if (kind === "win" && botSide && Key.on) { SG.unlocked = true; LS.set("goToeShotgunUnlocked", "1"); finale(); return; }   // a win while carrying the key unlocks the shotgun and triggers the true ending
   stage.classList.add("shake"); setTimeout(() => stage.classList.remove("shake"), 650);
   endTimer = setTimeout(() => showOver(s, kind), 1100);
 }
