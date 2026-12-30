@@ -1198,18 +1198,19 @@ function dfHand(h, i, S, t, hs) {   // the choreography of one hand; after conta
   pose(h, W, yaw, tilt, open, mix(.5, .7, u2), mix(.1, CT.spread, ease(clamp01(uR * 1.6))) + .1 * u1 * (1 - uR), scl, S, DF.f.contact ? DF.tFreeze : t);
 }
 function dfCamera(np, lt) {   // blend from the gameplay camera to the face-on shot, then hold it perfectly still
-  const cp = DF.cp, k = ease(clamp01(DF.e / DT.look)); np.lerp(cp.pos, k); lt.lerp(cp.look, k);
+  const cp = DF.cp, k = ease(clamp01(DF.e / DT.look)); if (!WG.on) { DF.eye = np.clone(); lt.lerp(cp.look, k); } else { np.lerp(cp.pos, k); lt.lerp(cp.look, k); }
   const x = (DF.e - DT.contact) / DT.shake, a = x >= 0 && x < 1 ? (1 - x) * (1 - x) * (RM.matches ? .3 : 1) : 0;   // the impact shake, and nothing after it
   if (a) { np.x += (Math.random() - .5) * 1.1 * a; np.y += (Math.random() - .5) * .9 * a; np.z += (Math.random() - .5) * .5 * a; }
-  DF.roll = a ? (Math.random() - .5) * .07 * a : 0; DF.sh = a;
+  const down = WG.on ? 0 : sstep(DT.contact + 500, DT.contact + 1700, DF.e); np.y -= down * 4; np.z += down * 2; lt.y += down * 5;
+  DF.roll = (a ? (Math.random() - .5) * .07 * a : 0) + down * .5; DF.sh = a;
 }
 
 /* --- the director --- */
 function dfTick(t) {
   const dtRaw = t - DF.last; DF.last = t; if (dtRaw > 300) DF.t0 += dtRaw - 16;   // a hidden tab pauses the film instead of skipping it
   const dt = Math.min(.05, Math.max(.001, dtRaw / 1000)), e = DF.pin !== null ? DF.pin : Math.max(0, t - DF.t0), F = DF.f; DF.e = e;
-  DF.cp = dfCamPose(); DF.ct = hands.map(h => dfContactPose(h.s, DF.cp));
-  if (e >= DT.contact && !F.contact) { F.contact = 1; DF.frozen = true; DF.tFreeze = t; DF.tContact = t; evFire("flash", t, 170, {}); daImpact(); if (!WG.on) staticCrash(220, .6); }
+  DF.cp = dfCamPose(); if (!WG.on) DF.cp.pos.copy(DF.eye || camera.position); DF.ct = hands.map(h => dfContactPose(h.s, DF.cp));
+  if (e >= DT.contact && !F.contact) { F.contact = 1; DF.frozen = true; DF.tFreeze = t; DF.tContact = t; evFire("flash", t, 170, {}); daImpact(); if (!WG.on) { wfNoise(1.6, 2600, .9); wfNoise(.25, 9000, .7); thud(true); staticCrash(220, .3); } }
   if (e >= DT.holdStart && !F.hold) { F.hold = 1; DF.holdT0 = performance.now(); }
   if (e >= DT.holdEnd && !F.burst) { F.burst = 1; DF.holdMs = performance.now() - DF.holdT0; evFire("burst", t, 260, {}); daBurst(); }
   if (e >= DT.fadeStart && !F.fade) { F.fade = 1; if (!Post.ok) { const b = $("blackout"); b.style.transition = "opacity 1.1s linear"; b.classList.add("on"); } }
@@ -1726,7 +1727,8 @@ function frame3d(t) {
   handFrame(t);
   if (!WG.on && topK > .01) body.rotation.x *= 1 - topK;   // sit back so his head does not cover the board
   if (WG.on && wfAttackTick(t, dtF)) return;
-  if (SIG.on && Post.ok) { Post.apply(t, SIG, null); Post.render(!(DF.on && SIG.fade <= .001)); } else renderer.render(scene, camera);   // through the signal shader during the defeat only
+  if (DF.on && !WG.on && DF.f.contact) { const x = DF.e - DT.contact; if (x < 500) { const L = x < 260 ? [0xffffff, 0] : x < 370 ? [0, 0xffffff] : [0xc4101c, 0]; wfImpactFrame(rifle, L[0], L[1]); return; } redVig.style.opacity = DF.e < DT.fadeStart ? .85 : 0; }
+  if (SIG.on && Post.ok) { Post.apply(t, SIG, null); fxRender(() => Post.render(!(DF.on && SIG.fade <= .001))); } else fxRender(() => renderer.render(scene, camera));   // through the signal shader during the defeat only
 }
 requestAnimationFrame(frame3d);
 
@@ -1916,8 +1918,8 @@ const mixN = (a, b, k) => a + (b - a) * k;
 function finHand(h, S, t, hs) {   // he takes up the rifle with both hands
   const u = FIN.u, lead = h.s > 0, k = ease(clamp01(lead ? u / .5 : (u - .35) / .4)), m = ease(clamp01((u - .5) / .5));
   if (lead && !FIN.dropping) {
-    const q = new THREE.Quaternion().setFromUnitVectors(Zax, new THREE.Vector3(1, 0, 0)), pick = new THREE.Vector3(2, 2.2, -5), hold = new THREE.Vector3(-3.3, 3.8, -3.2);
-    rifle.visible = true; rifle.position.copy(RIFLE_REST.p).lerp(pick, ease(clamp01(u / .5))).lerp(hold, m); rifle.quaternion.copy(RIFLE_REST.q).slerp(q, ease(clamp01(u / .5))); rifle.updateMatrixWorld(true);
+    const q = new THREE.Quaternion().setFromUnitVectors(Zax, new THREE.Vector3(1, 0, 0)), pick = new THREE.Vector3(2, 2.2, -5), hold = new THREE.Vector3(-1.2, 4.2, -5), aimQ = new THREE.Quaternion().setFromUnitVectors(Zax, camera.position.clone().sub(hold).normalize());
+    rifle.visible = true; rifle.position.copy(RIFLE_REST.p).lerp(pick, ease(clamp01(u / .5))).lerp(hold, m); rifle.quaternion.copy(RIFLE_REST.q).slerp(q, ease(clamp01(u / .5))).slerp(aimQ, m); rifle.updateMatrixWorld(true);
   }
   const W = restW(h).clone().lerp(rifle.localToWorld(new THREE.Vector3(0, -.3, lead ? 4.7 : 2)), k); W.y += Math.sin(Math.PI * k) * .8;
   pose(h, W, Math.atan2(W.x - S.x, W.z - S.z), mixN(.06, .25, k), mixN(.22, .9, k), mixN(.5, 1, k), .08, hs, S, t);
@@ -1935,15 +1937,19 @@ function glitchBlip() {
   try { actx = actx || new (window.AudioContext || window.webkitAudioContext)(); const t = actx.currentTime, o = actx.createOscillator(), g = actx.createGain(); o.type = "square"; o.frequency.value = 200 + Math.random() * 1800;
     g.gain.setValueAtTime(.05, t); g.gain.exponentialRampToValueAtTime(.001, t + .05); o.connect(g); g.connect(actx.destination); o.start(t); o.stop(t + .06); } catch (e) {}
 }
-function finDelete() {   // the dealer and his hands are deleted piece by piece: each mesh flashes the missing-texture checker, then is gone
+function finDelete() {   // he is deleted: each piece flashes the missing texture, rips loose, tumbles, falls and shrinks away
   return new Promise(res => {
     const ms = [], parts = h => [h.G, h.upper, h.fore, h.elbow, h.shadow]; [dealer3, ...hands.flatMap(parts)].forEach(o => o.traverse(c => { if (c.isMesh) ms.push(c); }));
     for (let i = ms.length - 1; i > 0; i--) { const j = Math.floor(Math.random() * (i + 1)); [ms[i], ms[j]] = [ms[j], ms[i]]; }
-    ms.forEach(m => { if (!m.userData._om) m.userData._om = m.material; }); const miss = new THREE.MeshBasicMaterial({ map: finChecker }), T = 2600, t0 = performance.now(); let n = 0;
+    ms.forEach(m => { if (!m.userData._om) m.userData._om = m.material; }); const miss = new THREE.MeshBasicMaterial({ map: finChecker }), T = 2600, t0 = performance.now(), R = (a, b) => a + Math.random() * (b - a), live = []; let n = 0, last = t0;
+    FIN.dying = t0 / 1000;
     (function k() {
-      const u = clamp01((performance.now() - t0) / T), want = Math.floor(Math.pow(u, 1.6) * ms.length);
-      while (n < want) { const m = ms[n++]; m.material = miss; if (n % 3 === 0) glitchBlip(); setTimeout(() => { m.visible = false; }, 90 + Math.random() * 120); }
-      if (u < 1) requestAnimationFrame(k); else setTimeout(() => { ms.forEach(m => { m.visible = false; }); dealer3.visible = false; hands.forEach(h => parts(h).forEach(o => { o.visible = false; })); res(); }, 260);
+      const now = performance.now(), dt = Math.min(.05, (now - last) / 1000), u = clamp01((now - t0) / T), want = Math.floor(Math.pow(u, 1.6) * ms.length); last = now;
+      while (n < want) { const m = ms[n++]; live.push({ m, age: 0, p: m.position.clone(), r: m.rotation.clone(), s: m.scale.clone(), v: new THREE.Vector3(R(-4, 4), R(1, 7), R(-2, 5)), w: R(-12, 12) }); m.material = miss; if (n % 3 === 0) glitchBlip(); }
+      let busy = false;
+      live.forEach(d => { if (d.done) return; d.age += dt; busy = true; if (d.age > .1) { const a = d.age - .1, suck = sstep(.55, 1.1, a), an = Math.atan2(d.p.z, d.p.x) + a * a * 9 + d.w, r = (Math.hypot(d.p.x, d.p.z) + 3.5 * Math.sin(Math.min(1, a) * Math.PI)) * (1 - suck); d.m.position.set(Math.cos(an) * r, mixN(d.p.y + a * a * 6, 5, suck), Math.sin(an) * r); d.m.rotation.x += d.w * dt; d.m.rotation.z += d.w * .7 * dt; d.m.scale.copy(d.s).multiplyScalar(Math.max(.01, 1 - sstep(.7, 1.15, a))); }
+        if (d.age > 1.3) { d.done = true; d.m.visible = false; d.m.position.copy(d.p); d.m.rotation.copy(d.r); d.m.scale.copy(d.s); } });
+      if (u < 1 || busy) requestAnimationFrame(k); else { FIN.dying = 0; ms.forEach(m => { m.visible = false; }); dealer3.visible = false; hands.forEach(h => parts(h).forEach(o => { o.visible = false; })); res(); }
     })();
   });
 }
@@ -1993,15 +1999,15 @@ function takeRifle() {   // called after aim()
 
 /* the defeat, in the cabin: he takes up the rifle, shoulders it at you and fires (same clock, camera, impact and end screen as before) */
 function rifleTick() {
-  const e = Math.min(DF.e, DT.contact), lift = ease(clamp01((e - 2900) / 1900)), u = clamp01((e - 4600) / 1700), aim = 1 + 2.2 * Math.pow(u - 1, 3) + 1.2 * Math.pow(u - 1, 2), cp = DF.cp;   // shoulders it with a small settle
+  const e = Math.min(DF.e, DT.contact), lift = ease(clamp01((e - 2900) / 1300)), u = clamp01((e - 4200) / 900), aim = 1 + 2.2 * Math.pow(u - 1, 3) + 1.2 * Math.pow(u - 1, 2), cp = DF.cp;   // shoulders it with a small settle
   const at = (x, y, z) => cp.hw.clone().add(new THREE.Vector3(x, y, z));
   const carryP = at(2.6, -2.5, 1.5), carryQ = new THREE.Quaternion().setFromUnitVectors(Zax, new THREE.Vector3(-.8, .3, .5).normalize());
   const aimP = at(1.2, -1.3, 1), aimQ = new THREE.Quaternion().setFromUnitVectors(Zax, cp.pos.clone().addScaledVector(cp.r, .25).addScaledVector(cp.u, -.55).sub(aimP).normalize());
   const sinceShot = Math.max(0, DF.e - DT.contact), kick = (1 - Math.exp(-sinceShot / 35)) * Math.exp(-sinceShot / 320);
   rifle.visible = true; rifle.position.copy(RIFLE_REST.p).lerp(carryP, lift).lerp(aimP, aim); rifle.position.y += Math.sin(Math.PI * lift) * .6;
   rifle.quaternion.copy(RIFLE_REST.q).slerp(carryQ, lift).slerp(aimQ, Math.min(1, aim));
-  rifle.translateZ(-1.3 * kick); rifle.rotateX(-.22 * kick);   // recoil: back and up, then settle
-  rifle.scale.setScalar(mixN(1, .8, lift)); muzzle.visible = !!DF.f.contact && sinceShot < 140; rifle.updateMatrixWorld(true);
+  rifle.translateZ(-2.2 * kick); rifle.rotateX(-.4 * kick);   // recoil: back and up, then settle
+  const bolt = Math.max(0, Math.sin(clamp01((e - 5500) / 500) * Math.PI)); rifle.translateZ(-.9 * bolt); rifle.rotateZ(.5 * bolt); if (e > 5500 && !DF.f.bolt) { DF.f.bolt = 1; click(true); setTimeout(() => click(true), 260); } rifle.scale.setScalar(mixN(1, .8, lift)); muzzle.visible = !!DF.f.contact && sinceShot < 260; muzzle.scale.setScalar(muzzle.visible ? 1.8 : .6); rifle.updateMatrixWorld(true);
 }
 function rifleHand(h, S, t, hs) {   // h.s = +1 works the trigger; the other holds the barrel. Both take hold before it moves
   const e = Math.min(DF.e, DT.contact), lead = h.s > 0, k = ease(clamp01((e - DT.raise0 - (lead ? 0 : 200)) / 1200));
@@ -2035,10 +2041,12 @@ async function finale() {
   // accelerates during the erasure and cuts out exactly as the dealer disappears.
   try { if (drone) drone.gain.setTargetAtTime(0, actx.currentTime, .4); } catch (e) {}
   await wait(700);
-  await new Promise(r => { const t0 = performance.now(); (function k() { FIN.u = Math.max(.0001, clamp01((performance.now() - t0) / 2200)); FIN.u < 1 ? requestAnimationFrame(k) : r(); })(); });
-  await wait(600);
-  FIN.freeze = true; stage.classList.add("frz"); try { staticCrash(160, .2); } catch (e) {} await wait(2400); FIN.freeze = false; stage.classList.remove("frz");
-  await Promise.all([finDelete(), musicDeathRamp(2860)]); await rifleFall(); await wait(700); lightsOut = true; await wait(900);
+  const ramp = musicDeathRamp(2600);
+  await new Promise(r => { const t0 = performance.now(); (function k() { FIN.u = Math.max(.0001, .75 * clamp01((performance.now() - t0) / 2200)); FIN.u < .75 ? requestAnimationFrame(k) : r(); })(); });
+  FIN.freeze = true; await wait(900); await ramp;
+  FIN.dropping = true; glitchBlip(); try { staticCrash(120, .3); } catch (e) {}
+  [dealer3, ...hands.flatMap(h => [h.G, h.upper, h.fore, h.elbow, h.shadow])].forEach(o => { o.visible = false; }); FIN.freeze = false; await wait(350);
+  await rifleFall(); await wait(700); lightsOut = true; await wait(900);
   FIN.dt0 = performance.now(); finDoor.visible = true; FIN.door = true;   // the door starts to glow: click it
 }
 async function finOpen() {
@@ -3157,140 +3165,95 @@ function wfDeer(x, z) {
   const am = new THREE.MeshStandardMaterial({ color: 0xd8ccaa, emissive: 0x141008 }), antlers = [[1, 7], [-1, 19]].map(([s, seed]) => { const a = add(h, wgAntler(s, seed), am, 0, 0, 0); a.scale.setScalar(.6); a.position.set(0, .25, 0); return a; });
   D.position.set(x, wfH(x, z), z); D.rotation.y = Math.atan2(camera.position.x - x, camera.position.z - z) - .5; h.rotation.y = .5; Object.assign(D, { body, torso, head: h, antlers, legs, bones }); WF.scene = scene; scene.add(D); return WF.deer = D;
 }
-/* ---------- THE CHANGE: one clock turns the deer into the Wendigo. 0-1.6 s it convulses; 0.9-3 s bones tear out of it and the front legs
-   crack longer and bend the wrong way; 2.4 s the creature's own skeleton starts to push through the same spot while the skull carries over;
-   3.2-6 s it swells, rears up off all fours and stands. ---------- */
-/* ---------- THE DISGUISE: a hide of flesh over the deer. Things press from inside, it stretches raw, splits into flaps along red seams, peels, hangs by sinew and drops. ---------- */
-function wfDisguise(M) {
-  const D = M.deer; if (!D) return;
-  const V3 = () => new THREE.Vector3(), clamp = x => Math.max(0, Math.min(1, x)), rnd = (a, b) => a + Math.random() * (b - a), ground = wfH(M.x, M.z) + .08;
-  const hide = [.13, .085, .055], raw = [.55, .07, .05], vein = [.1, .005, .03], wet = [.3, 0, 0];
-  const mat = new THREE.MeshStandardMaterial({ vertexColors: true, flatShading: true, roughness: .42, metalness: .08, side: THREE.DoubleSide });
-  const unit = () => V3().set(rnd(-1, 1), rnd(-1, 1), rnd(-1, 1)).normalize();
-  const blood = (p, n, s) => { for (let i = 0; i < n; i++) WF.dust.emit(p.x, p.y, p.z, rnd(-s, s), rnd(-s * .3, s), rnd(-s, s), rnd(.5, 1.1), rnd(.18, .55), [rnd(.25, .5), 0, 0], .9, 9, .3, 0); };
-  function sac(src, centre, rad, patches, from, to, split) {
-    const g = new THREE.SphereGeometry(1, split ? 18 : LOWPOW ? 24 : 30, split ? 14 : LOWPOW ? 17 : 22).toNonIndexed(), attr = g.attributes.position, n = attr.count, dirs = [], id = [], edge = [], col = new Float32Array(n * 3), world = new Float32Array(n * 3);
-    g.setAttribute("color", new THREE.BufferAttribute(col, 3));
-    for (let i = 0; i < n; i++) dirs.push(V3().fromBufferAttribute(attr, i).normalize());
-    const seeds = split ? [V3().set(-1, 0, 0), V3().set(1, 0, 0)] : Array.from({ length: patches }, (_, i) => { const y = 1 - 2 * (i + .5) / patches, r = Math.sqrt(1 - y * y); return V3().set(Math.cos(i * 2.4) * r, y, Math.sin(i * 2.4) * r); });
-    const jag = d => Math.sin(d.x * 17 + d.y * 11) * .05 + Math.sin(d.z * 23 - d.y * 19) * .04;
-    for (let i = 0; i < n; i += 3) { const c = dirs[i].clone().add(dirs[i + 1]).add(dirs[i + 2]).normalize(); let a = 9, b = 9, k = 0; seeds.forEach((s, j) => { const d = c.distanceTo(s) + jag(c); if (d < a) { b = a; a = d; k = j; } else if (d < b) b = d; }); for (let v = 0; v < 3; v++) { id[i + v] = k; edge[i + v] = clamp(1 - (b - a) * 5); } }
-    // tears start along the spine and run downwards
-    const P = seeds.map((s, j) => ({ t: split ? from : from + (to - from) * clamp((1 - s.y) * .42 + rnd(0, .2)), mid: V3(), now: V3(), out: V3(), axis: V3(), count: 0, burst: false, spin: rnd(1.3, 2.4) }));
-    const press = Array.from({ length: 9 }, () => ({ a: unit(), b: unit(), f: rnd(2, 6), o: rnd(0, 6), h: rnd(.25, .6) }));
-    const mesh = new THREE.Mesh(g, mat); mesh.frustumCulled = false; mesh.castShadow = true; scene.add(mesh);
-    let frozen = false; const p = V3(), q = new THREE.Quaternion(), tmp = V3();
-    return { P, mesh, update(t) {
-      const swell = sstep(.3, 1.2, t), stretch = sstep(.9, from, t);
-      if (!frozen) {
-        src.updateWorldMatrix(true, false);
-        const live = press.map(k => ({ d: k.a.clone().lerp(k.b, .5 + .5 * Math.sin(t * k.f + k.o)).normalize(), h: k.h * stretch * (.6 + .4 * Math.abs(Math.sin(t * k.f * 2.3))) }));
-        const face = V3().copy(camera.position); src.worldToLocal(face).sub(centre).normalize(); const side = V3().set(-face.z, 0, face.x).normalize(), show = sstep(1.3, 2.1, t) * (split ? 0 : 1);
-        const eyeA = face.clone().addScaledVector(side, .2).add(V3().set(0, .15, 0)).normalize(), eyeB = face.clone().addScaledVector(side, -.2).add(V3().set(0, .15, 0)).normalize(), maw = face.clone().add(V3().set(0, -.25 - .1 * Math.sin(t * 9), 0)).normalize();
-        for (let i = 0; i < n; i++) {
-          const d = dirs[i]; let b = 0; for (const k of live) b += k.h * Math.exp((d.dot(k.d) - 1) * 26);
-          b += show * (.55 * Math.exp((d.dot(face) - 1) * 9) - .4 * (Math.exp((d.dot(eyeA) - 1) * 90) + Math.exp((d.dot(eyeB) - 1) * 90) + Math.exp((d.dot(maw) - 1) * 60)));
-          const fur = Math.sin(d.x * 41) * Math.sin(d.y * 37) * Math.sin(d.z * 43) * .05, r = (.8 + .22 * swell) * (1 + b + fur * (1 - stretch) + .03 * Math.sin(t * 19 + d.y * 9) * stretch);
-          p.set(d.x * rad.x * r, d.y * rad.y * r * (1 + .28 * stretch), d.z * rad.z * r).add(centre).applyMatrix4(src.matrixWorld); p.toArray(world, i * 3);
-          const s = clamp(b * 1.7 + stretch * .35), ridge = Math.abs(Math.sin(d.x * 9 + Math.sin(d.y * 7) * 2) * Math.sin(d.z * 8 + d.y * 3)), v = ridge < .1 ? stretch : 0, e = edge[i] * sstep(from - .7, from, t);
-          for (let c = 0; c < 3; c++) { let x = hide[c] + (raw[c] - hide[c]) * s; x += (vein[c] - x) * v; x += (wet[c] - x) * e; col[i * 3 + c] = x; }
-        }
-        P.forEach(k => { k.mid.set(0, 0, 0); k.count = 0; });
-        for (let i = 0; i < n; i++) { const k = P[id[i]]; k.mid.add(tmp.fromArray(world, i * 3)); k.count++; }
-        const mid = centre.clone().applyMatrix4(src.matrixWorld);
-        P.forEach(k => { k.mid.divideScalar(k.count || 1); k.out.copy(k.mid).sub(mid).normalize(); k.axis.set(-k.out.z, 0, k.out.x).normalize(); if (k.axis.lengthSq() < .1) k.axis.set(1, 0, 0); });
-        if (t >= from) frozen = true;
-        g.attributes.color.needsUpdate = true;
-      }
-      P.forEach(k => { const u = Math.max(0, t - k.t); k.u = u; k.open = sstep(k.t - .6, k.t, t); k.now.copy(k.mid).addScaledVector(k.out, sstep(0, .4, u) * 1.5 + u * .7); k.now.y -= 5 * Math.pow(Math.max(0, u - .55), 2); if (k.now.y < ground) k.now.y = ground;
-        if (u > 0 && !k.burst) { k.burst = true; blood(k.mid, split ? 24 : 9, 5); wfSfx("snap", k.mid, 2.2); wfShake(.4); } });
-      for (let i = 0; i < n; i++) {
-        const k = P[id[i]]; p.fromArray(world, i * 3).sub(k.mid).multiplyScalar(1 - k.open * edge[i] * .22);
-        if (k.u > 0) { q.setFromAxisAngle(k.axis, -k.spin * sstep(0, .7, k.u)); p.applyQuaternion(q); }
-        p.add(k.now); if (p.y < ground) p.y = ground + (i % 7) * .008; attr.setXYZ(i, p.x, p.y, p.z);
-      }
-      attr.needsUpdate = true;
-    } };
-  }
-  const sacs = [sac(D.torso, V3().set(0, 5, -.5), V3().set(1.4, 1.65, 2.9), 18, 2.75, 4.4), sac(D.head, V3().set(0, .15, .45), V3().set(.8, .85, 1.25), 2, 2.95, 3.4, true)];
-  const body = sacs[0].P, sinewGeo = new THREE.CylinderGeometry(1, 1, 1, 5, 1, true), sinewMat = new THREE.MeshStandardMaterial({ color: 0x6e0b0b, roughness: .3 }), up = new THREE.Vector3(0, 1, 0);
-  const sinew = Array.from({ length: 30 }, (_, i) => { const a = body[i % body.length], b = body.slice().sort((x, y) => x.mid.distanceTo(a.mid) - y.mid.distanceTo(a.mid)), m = new THREE.Mesh(sinewGeo, sinewMat); m.visible = false; scene.add(m); return { m, a, i, j: 1 + i % 4, b: null, max: rnd(2, 4.5), dead: false }; });
-  let T = M.t, last = performance.now(), drip = 0, line = 0;
-  (function frame(now) {
-    const dt = Math.min(.05, Math.max(0, (now || last) - last) / 1000); last = now || last;
-    T = WF.morph === M ? M.t : T + dt;
-    sacs.forEach(s => s.update(T));
-    if (D.torso && T > 2.75) D.torso.visible = false;
-    if (line === 0 && T > 1.1) { line = 1; narr("something is moving under its skin.", 2200); }
-    if (line === 1 && T > 3.1) { line = 2; narr("it was never a deer.", 3000); wfScream(1.7); }
-    sinew.forEach(s => {
-      if (s.dead || T < s.a.t - .5) return;
-      if (!s.b) s.b = body.slice().sort((x, y) => x.mid.distanceTo(s.a.mid) - y.mid.distanceTo(s.a.mid))[s.j];
-      const A = s.a.now.clone(), B = s.b.now.clone(), w = B.sub(A), l = w.length(), h = (s.i % 5 - 2) * .14;
-      if (l > s.max || T > 5.4) { s.dead = true; s.m.visible = false; blood(A, 5, 2); return; }
-      s.m.visible = l > .1; s.m.position.copy(A).addScaledVector(w, .5); s.m.position.y += h - l * .12; s.m.scale.set(.09 / (1 + l), Math.max(.01, l), .09 / (1 + l)); s.m.quaternion.setFromUnitVectors(up, w.normalize());
-    });
-    drip -= dt; if (drip <= 0 && T > 1.8 && T < 5.5) { drip = .09; blood(body[(Math.random() * body.length) | 0].now, 2, .7); }
-    if (T < 11) return requestAnimationFrame(frame);
-    sacs.forEach(s => { scene.remove(s.mesh); s.mesh.geometry.dispose(); }); sinew.forEach(s => scene.remove(s.m)); sinewGeo.dispose(); sinewMat.dispose(); mat.dispose();
-  })();
-}
-const MORPH_END = 6.4;
-function wfMorphStart(deer) {
-  const x = deer.position.x, z = deer.position.z, yaw = Math.atan2(camera.position.x - x, camera.position.z - z);
-  const inside = (o, a) => { for (let p = o; p; p = p.parent) if (p === a) return true; return false; };
-  const parts = WG.parts.map(m => ({ m, vis: m.visible, sc: m.scale.clone(), kind: inside(m, head) ? "head" : inside(m, body) ? (m.material === WG.mats.furM ? "fur" : "bones") : "leg" }));
-  WF.morph = { t: 0, deer, yaw0: deer.rotation.y, yaw, parts, x, z, snap: 0, born: false, aim0: deer.head.getWorldPosition(wfV(0, 0, 0)), head: null, fin: false };
-  wfDisguise(WF.morph); WG.cj = [wfV(0, 0, 0), wfV(0, 0, 0)]; WG.cjT = [wfV(0, 0, 0), wfV(0, 0, 0)];
-}
+/* ---------- THE CHANGE, five phases on one clock: 0 a living deer / 8 something is wrong / 12.5 metamorphosis (surges and freezes) /
+   19.5 reveal / 24 handover. The deer's own head and antlers travel onto the Wendigo while its body grows out of the deer's. ---------- */
+const MORPH_END = 24;
 const backOut = x => { x = clamp01(x); const c = 2.4; return 1 + (c + 1) * Math.pow(x - 1, 3) + c * Math.pow(x - 1, 2); };
+function wfMorphStart(deer) {
+  const x = deer.position.x, z = deer.position.z, yaw = Math.atan2(camera.position.x - x, camera.position.z - z), D = deer, H = D.head;
+  const inside = (o, a) => { for (let q = o; q; q = q.parent) if (q === a) return true; return false; };
+  const mk = (geo, color, px, py, pz, glow) => { const o = new THREE.Mesh(geo, new THREE.MeshStandardMaterial({ color, emissive: glow || 0x1a1008, flatShading: true })); o.position.set(px, py, pz); H.add(o); return o; };
+  const skull = H.children.filter(c => !D.antlers.includes(c)).map(m => ({ m, sc: m.scale.clone() }));
+  const ears = [-1, 1].map(s => { const o = mk(new THREE.ConeGeometry(.28, 1.2, 6), 0x8a6440, s * .9, .5, -.2); o.rotation.z = -s * 1.1; o.userData.s = s; return o; });
+  const eyesD = [-1, 1].map(s => mk(new THREE.SphereGeometry(.11, 8, 6), 0x120a06, s * .42, .2, .75));
+  wgPlace(x, z, yaw); Object.assign(WG, { drive: true, quad: 1, crouch: .2, WS: .7, leap: 0, jawT: .001 }); WF.drive = null; dealer3.visible = false;
+  WF.morph = { t: 0, deer, x, z, gy: wfH(x, z), yaw, yaw0: D.rotation.y, skull, ears, eyesD, cue: 0, next: 0, j: [0, 0, 0], aim0: H.getWorldPosition(wfV(0, 0, 0)),
+    parts: WG.parts.map(m => ({ m, sc: m.scale.clone(), vis: m.visible, head: inside(m, head), body: inside(m, body) })) };
+}
+function wfRumble() {
+  const a = wfAC(); if (!a) return null; const o = a.createOscillator(), o2 = a.createOscillator(), v = a.createGain(); o.type = o2.type = "sawtooth"; o.frequency.value = 31; o2.frequency.value = 33.5;
+  const f = a.createBiquadFilter(); f.type = "lowpass"; f.frequency.value = 110; v.gain.value = 0; o.connect(f); o2.connect(f); f.connect(v); v.connect(a.destination); o.start(); o2.start();
+  return { to: (x, s) => v.gain.setTargetAtTime(x, a.currentTime, s), stop: () => { v.gain.setTargetAtTime(0, a.currentTime, .3); o.stop(a.currentTime + 2); o2.stop(a.currentTime + 2); } };
+}
 function wfMorph(dt) {
-  const M = WF.morph, D = M.deer, t = (M.t += dt * (M.t < 1 ? .75 : M.t < 3 ? .45 : M.t < 4.6 ? .6 : 1.1)), R = (a, b) => a + Math.random() * (b - a), at = { x: M.x, z: M.z }, gy = wfH(M.x, M.z);
-  if (t >= M.snap && t < 5.4) {   // every crack: a joint jumps to a new, wrong angle
-    M.snap = t + R(.14, .3); wfSfx("snap", at, R(1.6, 2.6)); wfShake(.25 + t * .08); WF.vp = Math.max(WF.vp, .25 + t * .07); wfLeafBurst(M.x, gy + 1, M.z, 4, 6, 2);
-    if (D) { const amp = .25 + clamp01(t / 2) * .75; D.legs.forEach(l => { if (l.front) { l.a = [R(-.8, .8) * amp, 0, l.s * R(0, .9) * amp]; l.b = -R(.4, 2.1) * amp; } else { l.a = [R(-.25, .25) * amp, 0, l.s * R(0, .25) * amp]; l.b = R(-.6, .2) * amp; } });
-      M.head = [R(-.5, .7) * amp, R(-1, 1.4) * amp, R(-1, 1) * amp]; M.tw = [R(-.16, .16) * amp, R(-.25, .25) * amp]; }
-    WG.cjT.forEach((v, i) => v.set(R(-3.5, 3.5), R(-1, 5), R(-3, 3))); WG.twist = R(-.35, .35) * (t < 5 ? 1 : 0); WG.tilt = R(-.6, .6);
-  }
-  const k = Math.min(1, dt * 24);
-  [0, 1.3, 2.4, 3.6, 4.5].forEach((at_, i) => { if (t >= at_ && (M.cue || 0) === i) { M.cue = i + 1; wfScream(1.1 + i * .15); wfShake(.8 + i * .15); M.flash = 1; wfDustPuff(M.x, gy, M.z, 8, 7); } });
-  M.flash = Math.max(0, (M.flash || 0) - dt * 2.2); redVig.style.opacity = t >= MORPH_END ? 0 : M.flash * .4;
-  if (D) {
-    const gone = sstep(2.8, 3.9, t), grow = 1 + .45 * sstep(.6, 2.8, t);
-    D.rotation.y = M.yaw0 + wgAngD(M.yaw0, M.yaw) * sstep(.2, 2.2, t);
-    D.body.position.set(R(-.12, .12) * (1 - gone), R(-.06, .06) + (.7 + 2.4 * (1 - sstep(2.5, 2.9, t))) * sstep(1.3, 2.2, t), 0);
-    D.torso.scale.set(grow * (1 - gone) + .001, grow * (1 - .7 * gone) + .001, grow * (1 - gone) + .001); D.torso.position.y = -5 * (grow - 1) * (1 - gone) + 3.5 * gone;
-    D.torso.rotation.z += ((M.tw ? M.tw[0] : 0) - D.torso.rotation.z) * k; D.torso.rotation.x += ((M.tw ? M.tw[1] * .4 : 0) - .35 * sstep(1.8, 3, t) - D.torso.rotation.x) * k;
-    D.legs.forEach(l => { const thin = 1 - sstep(l.front ? 3 : 3.3, l.front ? 3.7 : 4, t), long = l.front ? 1 + .55 * sstep(1, 2.8, t) : 1 + .15 * sstep(1.5, 3, t);
-      l.hip.rotation.x += (l.a[0] - l.hip.rotation.x) * k; l.hip.rotation.z += (l.a[2] - l.hip.rotation.z) * k; l.knee.rotation.x += (l.b - l.knee.rotation.x) * k;
-      l.hip.scale.set(thin + .001, long, thin + .001); l.hip.position.y = 4.6 + 4.6 * (long - 1) * .8; l.hip.visible = thin > .02; });
-    D.bones.forEach(b => { if (t >= b.at && !b.o.visible) { b.o.visible = true; wfSfx("snap", at, 2.4); wfShake(.45); WF.vp = Math.max(WF.vp, .45); const p = b.o.getWorldPosition(wfV(0, 0, 0)); wfDustPuff(p.x, p.y, p.z, 3, 4); }
-      if (b.o.visible) b.o.scale.setScalar(Math.max(.001, backOut((t - b.at) / .16)) * (b.leg ? 1 : 1)); });
-    if (t < 2.4 && M.head) { const h = D.head; h.rotation.x += (M.head[0] - h.rotation.x) * k; h.rotation.y += (M.head[1] - h.rotation.y) * k; h.rotation.z += (M.head[2] - h.rotation.z) * k; }
-  }
-  // ---- the creature pushes through ----
-  if (t >= 2.4 && !M.born) { M.born = true; wgPlace(M.x, M.z, M.yaw); Object.assign(WG, { drive: true, quad: .85, crouch: .25, WS: .92, jawT: .6 }); wfSfx("sting", at, 1.6); if (D) scene.attach(D.head); M.hp = D && D.head.position.clone(); M.hq = D && D.head.quaternion.clone(); M.hs = D && D.head.scale.x; }
-  WG.contort = sstep(2.4, 3, t) * (1 - sstep(4.6, 5.6, t));
-  WG.cj.forEach((v, i) => v.lerp(WG.cjT[i], Math.min(1, dt * 22)));
-  if (M.born) {
-    const stand = sstep(3.3, 5.7, t); WG.WS = mix(.92, 1.65, sstep(2.9, 5.6, t)) + Math.sin(sstep(5.2, 6, t) * Math.PI) * .09; WG.quad = .85 * (1 - stand); WG.crouch = .25 * (1 - stand) + (t < 5.2 ? Math.max(0, Math.sin(t * 17)) * .35 : 0); if (t < 5.4) WG.jawT = .35 + .55 * Math.abs(Math.sin(t * 11));
-    if (D && D.head.parent === scene) { head.updateWorldMatrix(true, false); const u = sstep(2.4, 3.05, t), P = wfV(0, 0, 0), Q = new THREE.Quaternion(), S = wfV(0, 0, 0); head.matrixWorld.decompose(P, Q, S);
-      D.head.position.lerpVectors(M.hp, P, u); D.head.quaternion.copy(M.hq).slerp(Q, u); D.head.scale.setScalar(mix(M.hs, S.x, u)); D.antlers.forEach(a => a.scale.setScalar(mix(.6, 1.35, u))); }
-  }
-  const show = { head: t >= 3.05 ? 1 : 0, bones: clamp01((t - 2.5) / .6), leg: clamp01((t - 3.1) / .7), arm: clamp01((t - 2.7) / .7), fur: clamp01((t - 3.6) / 1.6) };
-  M.parts.forEach(q => { const v = show[q.kind]; q.m.visible = q.vis && v > 0; if (q.kind === "leg") return; const b = backOut(v);
-    if (q.kind === "bones") q.m.scale.set(q.sc.x * (.15 + .85 * b), q.sc.y, q.sc.z * (.15 + .85 * b)); else if (q.kind === "fur") q.m.scale.copy(q.sc).multiplyScalar(.6 + .4 * v); });
-  { const b = Math.max(.001, backOut(show.leg)); WG.legs.forEach(L => { [L.thigh, L.shin, L.cannon].forEach(m => { m.scale.x = m.scale.z = b; }); L.knee.scale.setScalar(b); L.hock.scale.set(b, 1.2 * b, 1.3 * b); [...L.hoofs, L.dew].forEach(m => m.scale.setScalar(b)); });
-    M.parts.forEach(q => { if (q.kind === "leg" && q.m.parent === dealer3 && !WG.legs.some(L => [L.thigh, L.shin, L.cannon, L.knee, L.hock, L.dew, ...L.hoofs].includes(q.m))) q.m.scale.setScalar(b); }); }
-  { const b = backOut(show.arm); hands.forEach(h => { const on = show.arm > 0; [h.G, h.upper, h.fore, h.elbow].forEach(o => { o.visible = on; }); if (on) { h.G.scale.multiplyScalar(.3 + .7 * b); [h.upper, h.fore].forEach(o => { o.scale.x *= .2 + .8 * b; o.scale.z *= .2 + .8 * b; }); h.elbow.scale.setScalar(Math.max(.01, b)); } }); }
-  if (D && t >= 3.05 && D.head.parent === scene) scene.remove(D.head);
-  if (D && t >= 4.05) { scene.remove(D); WF.deer = null; M.deer = null; }
-  // the eyes follow it up
-  { const h = M.born ? wgHeadWorld() : null, u = sstep(2.6, 4.2, t); WF.aim = h ? wfV(mix(M.aim0.x, h.x, u), mix(M.aim0.y, h.y - 3, u), mix(M.aim0.z, h.z, u)) : M.aim0; }
-  if (t >= 5.5 && !M.fin) { M.fin = true; WG.jawT = .8; wfScream(1.8); wfSfx("sting", at, 1.9); wfShake(1.6); WF.vp = 1; WG.twist = 0; WG.tilt = .45; wfDustPuff(M.x, gy, M.z, 14, 9); wfLeafBurst(M.x, gy + 2, M.z, 30, 9, 5); }
-  if (t >= MORPH_END) { M.parts.forEach(q => { q.m.visible = q.vis; q.m.scale.copy(q.sc); });
-    WG.legs.forEach(L => { L.knee.scale.setScalar(1); [...L.hoofs, L.dew].forEach(m => m.scale.setScalar(1)); }); hands.forEach(h => h.elbow.scale.setScalar(1));
-    Object.assign(WG, { contort: 0, twist: 0, tilt: 0, quad: 0, crouch: 0, WS: 1.65, drive: false }); WF.morph = null; }
+  const M = WF.morph, D = M.deer, H = D.head, t = (M.t += dt), at = { x: M.x, z: M.z }, gy = M.gy, R = (a, b) => a + Math.random() * (b - a);
+  const cue = (i, when, f) => { if (t >= when && M.cue === i) { M.cue++; f(); } };
+  const breath = v => wfNoise(.9, 420, v), voice = (f, d, v) => wfNoise(d, f, v, true), crack = () => { wfSfx("snap", at, 2.6); wfShake(.5); };
+  cue(0, .3, () => breath(.12)); cue(1, 1.6, () => wfSfx("crunch", at, 1)); cue(2, 2.4, () => breath(.12));
+  cue(3, 3.2, () => narr("it has stopped moving.", 2000));   // silence
+  cue(4, 5.6, () => breath(.25)); cue(5, 6.1, () => breath(.1)); cue(6, 7.4, () => { breath(.35); M.rum = wfRumble(); });
+  cue(7, 8.2, () => { crack(); narr("something is wrong with it.", 2200); if (M.rum) M.rum.to(.08, 2); });
+  cue(8, 9.6, () => { breath(.4); voice(150, .5, .12); }); cue(9, 11.2, () => { crack(); voice(95, .8, .18); });
+  cue(10, 12.5, () => { crack(); voice(220, .6, .25); if (M.rum) M.rum.to(.16, .5); });
+  cue(11, 13.4, () => { if (M.rum) M.rum.to(.01, .05); });
+  cue(12, 14.2, () => { crack(); voice(130, .9, .3); if (M.rum) M.rum.to(.2, .1); });
+  cue(13, 15.1, () => { if (M.rum) M.rum.to(.01, .05); breath(.45); });
+  cue(14, 16, () => { crack(); wfScream(1.1); narr("it was never a deer.", 2200); if (M.rum) M.rum.to(.24, .1); });
+  cue(15, 17.6, () => { crack(); voice(70, 1.2, .35); });
+  cue(16, 19.5, () => { if (M.rum) M.rum.to(0, .08); });   // dead still
+  cue(17, 21.7, () => { wfScream(2); voice(52, 2.2, .6); wfSfx("sting", at, 2); wfShake(1.8); thud(true); if (WF.aud) WF.aud.master.gain.setTargetAtTime(.25, actx.currentTime, .3); wfDustPuff(M.x, gy, M.z, 24, 9); });
+  // surges and freezes: m is how far gone it is
+  const m = kf(t, [[12.5, 0], [13.4, .2], [14.2, .2], [15.1, .45], [16, .45], [16.9, .72], [17.6, .72], [19.2, 1]]);
+  const calm = 1 - sstep(3, 3.3, t), wrong = sstep(8, 9, t) * (1 - sstep(19, 19.5, t)), frozen = (t > 13.4 && t < 14.2) || (t > 15.1 && t < 16) || (t > 16.9 && t < 17.6);
+  if (t >= M.next) { const fit = wrong && Math.random() < .65; M.next = t + (fit ? R(.08, .25) : R(.5, 1.1)); const amp = fit ? .2 + .5 * sstep(8, 16, t) : 0; M.j = [R(-amp, amp), R(-amp, amp), R(-amp, amp)]; if (fit && Math.random() < .3) wfSfx("crunch", at, 1.6); }
+  const j = frozen ? [0, 0, 0] : M.j, k = Math.min(1, dt * 20);
+  // breathing: slow, then ragged
+  const br = t < 3.2 ? Math.sin(t * 2.2) * .025 : t < 5.5 || frozen || t > 19.5 ? 0 : Math.sin(t * (5 + 3 * Math.sin(t * 1.7))) * (.04 + .03 * wrong);
+  const out = sstep(.35, 1, m);   // deer flesh giving way
+  D.rotation.y = M.yaw0 + wgAngD(M.yaw0, M.yaw) * sstep(12, 14.5, t);
+  D.body.position.set(j[0] * .5 * wrong, br - .5 * wrong * (1 - m) + 3 * sstep(0, .6, m), 0);
+  D.torso.scale.set((1 + br - .3 * m) * (1 - out) + .001, (1 + br * 2 + .7 * m) * (1 - out) + .001, (1 - .35 * m) * (1 - out) + .001);
+  D.torso.rotation.x += (-.9 * sstep(0, .7, m) + j[1] * .3 - D.torso.rotation.x) * k; D.torso.rotation.z += (j[2] * .4 - D.torso.rotation.z) * k; D.torso.visible = out < .98;
+  D.legs.forEach((l, i) => { const shuffle = wrong * Math.max(0, Math.sin(t * 3 + i * 2.1)) * .35, gone = sstep(l.front ? .2 : .4, l.front ? .7 : .95, m);
+    l.hip.rotation.x += ((l.front ? -shuffle - .7 * m : shuffle * .4) + j[i % 3] * .5 - l.hip.rotation.x) * k; l.knee.rotation.x += ((l.front ? -1 : .3) * (shuffle + m * .6) - l.knee.rotation.x) * k;
+    l.hip.scale.set(1 - gone + .001, 1 + (l.front ? .6 : .25) * m, 1 - gone + .001); l.hip.visible = gone < .98; });
+  M.ears.forEach(e => { const flick = calm * Math.pow(Math.max(0, Math.sin(t * 2.9 + e.userData.s * 2)), 10); e.rotation.z = -e.userData.s * (1.1 + flick * .6 - .5 * sstep(3, 3.3, t)); e.scale.setScalar(Math.max(.001, 1 - sstep(.05, .5, m))); });
+  M.eyesD.forEach(e => { e.material.emissive.setRGB(sstep(9, 16, t), sstep(9, 16, t) * .25, 0); e.scale.setScalar(Math.max(.001, (1 + 1.2 * sstep(12.5, 15, t)) * (1 - sstep(.7, 1, m)))); });
+  M.skull.forEach(s => s.m.scale.set(s.sc.x * (1 - .25 * m), s.sc.y * (1 - .1 * m), s.sc.z * (1 + .6 * sstep(0, .5, m))).multiplyScalar(Math.max(.001, 1 - sstep(.55, .95, m))));
+  // the Wendigo grows where the deer is, on all fours, then unfolds upright
+  dealer3.visible = m > .02; WG.WS = mix(.7, 1.65, sstep(.15, 1, m)); WG.quad = 1 - sstep(.5, 1, m); WG.crouch = .2 + (frozen ? 0 : Math.abs(j[0]) * .6);
+  WG.jawT = t > 21.6 && t < 23.4 ? .95 : .05 + .3 * m * Math.abs(j[1]) * 2; WG.tilt = j[2] * m;
+  M.parts.forEach(q => { const v = q.head ? sstep(.55, .98, m) : q.body ? sstep(.15, .75, m) : sstep(.3, .9, m); q.m.visible = q.vis && v > .01; if (q.head || q.body) q.m.scale.copy(q.sc).multiplyScalar(q.head ? v : .25 + .75 * backOut(v)); });
+  const lg = Math.max(.001, sstep(.25, .85, m)); WG.legs.forEach(L => { [L.thigh, L.shin, L.cannon].forEach(o => { o.scale.x = o.scale.z = lg; }); [L.knee, L.hock, L.dew, ...L.hoofs].forEach(o => o.scale.setScalar(lg)); });
+  const arm = sstep(.15, .8, m); if (WG.antL) WG.antL.visible = WG.antR.visible = false;
+  hands.forEach((h, i) => { [h.G, h.upper, h.fore, h.elbow].forEach(o => { o.visible = arm > .01; }); if (arm > .01) { h.G.scale.multiplyScalar(.2 + .8 * arm); [h.upper, h.fore].forEach(o => { o.scale.x *= .1 + .9 * arm; o.scale.z *= .1 + .9 * arm; }); h.elbow.scale.setScalar(arm); } });
+  // reveal: head bowed, then rising, then turning to you
+  head.rotation.x += .9 * sstep(19.2, 19.6, t) * (1 - sstep(20, 21.4, t)); head.rotation.y += 1.1 * sstep(19.2, 19.6, t) * (1 - sstep(20.9, 21.7, t));
+  // the deer's head and antlers ride across onto the Wendigo's
+  const u = sstep(.1, .9, m);
+  if (!M.free && m > .05) { M.free = true; scene.attach(H); M.hp = H.position.clone(); M.hq = H.quaternion.clone(); M.hs = H.scale.x; }
+  if (M.free) { head.updateWorldMatrix(true, false); const P = wfV(0, 0, 0), Q = new THREE.Quaternion(), S = wfV(0, 0, 0); head.matrixWorld.decompose(P, Q, S);
+    H.position.lerpVectors(M.hp, P, u); H.quaternion.copy(M.hq).slerp(Q, u); H.scale.setScalar(mix(M.hs, S.x, u));
+    D.antlers.forEach((an, i) => { const w = i ? WG.antR : WG.antL, full = M.parts.find(q => q.m === w); an.position.set(0, .25, 0).lerp(w.position, u); an.scale.setScalar(.6).lerp(full ? full.sc : w.scale, u); }); }
+  else { const look = sstep(3.8, 5.6, t), idle = calm * Math.sin(t * 1.3) * .25; H.rotation.y = .5 * (1 - look) + idle + j[0]; H.rotation.x = calm * Math.sin(t * .9) * .1 + j[1]; H.rotation.z = j[2]; }
+  const h = dealer3.visible ? wgHeadWorld() : M.aim0, w = sstep(.3, 1, m); WF.aim = wfV(mix(M.aim0.x, h.x, w), mix(M.aim0.y, h.y - 3, w), mix(M.aim0.z, h.z, w));
+  if (t >= MORPH_END) {   // hand over to the game: every part restored, deer gone, creature free to move
+    M.parts.forEach(q => { q.m.visible = q.vis; q.m.scale.copy(q.sc); }); WG.legs.forEach(L => [L.knee, L.hock, L.dew, ...L.hoofs].forEach(o => o.scale.setScalar(1))); hands.forEach(x => x.elbow.scale.setScalar(1));
+    scene.remove(H); scene.remove(D); WF.deer = null; if (M.rum) M.rum.stop(); if (WF.aud) WF.aud.master.gain.setTargetAtTime(1, actx.currentTime, 2);
+    dealer3.visible = true; Object.assign(WG, { drive: false, quad: 0, crouch: 0, tilt: 0, WS: 1.65, jawT: 0 }); WF.morph = null; }
+}
+/* the lunge from the sketch: it crawls at you until you press Space (or tap). It goes on by itself after 3 s. */
+function wfPress() {
+  return new Promise(res => {
+    const b = document.createElement("button"); b.textContent = "PRESS SPACE!";
+    b.style.cssText = "position:absolute;left:50%;top:62%;transform:translate(-50%,-50%);z-index:20;font:18px 'Press Start 2P',monospace;color:#fff;background:#6d1218;border:4px solid #fff;padding:18px 22px;white-space:nowrap;cursor:pointer";
+    stage.appendChild(b); const p0 = WG.pos.clone(), c = camera.position;
+    wfRunTo(2.6, k => ({ x: mix(p0.x, c.x, k * .72), z: mix(p0.z, c.z, k * .72) }));
+    let tm, iv = setInterval(() => { b.style.scale = b.style.scale === "1.12" ? "1" : "1.12"; }, 130);
+    const key = e => { if (e.code === "Space" || e.code === "Enter") { e.preventDefault(); go(); } };
+    const go = () => { clearTimeout(tm); clearInterval(iv); removeEventListener("keydown", key); b.remove(); WF.speedMul = 1; res(); };
+    b.onclick = go; addEventListener("keydown", key); tm = setTimeout(go, 3000); WF.timers.push(tm);
+  });
 }
 function wfRim() {
   if (!WF.rim) { WF.rim = new THREE.PointLight(0xaec8ff, 0, 34, 1.4); scene.add(WF.rim); }
@@ -3309,12 +3272,24 @@ const wfCurve = pts => { const c = new THREE.CatmullRomCurve3(pts.map(p => wfV(p
 /* trunks are solid for both of you */
 function wfCollide(p, r) { for (const c of WF.cols || []) { const dx = p.x - c[0], dz = p.z - c[1], d = Math.hypot(dx, dz), m = r + 1.3 * c[2]; if (d < m && d > .001) { p.x = c[0] + dx / d * m; p.z = c[1] + dz / d * m; } } }
 /* ---------- the hunt ---------- */
+function wfQte(ms, label) {   // one random prompt; true if the right key (or button) comes in time
+  return new Promise(res => {
+    const K = "WASD", want = K[Math.random() * 4 | 0], box = document.createElement("div"), font = "font-family:'Press Start 2P',monospace;color:#fff;";
+    box.style.cssText = "position:absolute;left:0;right:0;bottom:24px;z-index:20;text-align:center;" + font;
+    box.innerHTML = `<div style="font-size:14px;margin-bottom:10px">${label} PRESS ${want}</div><div style="height:8px;width:220px;margin:0 auto 12px;background:#400"><i style="display:block;height:100%;background:#fff;width:100%;transition:width ${ms}ms linear"></i></div>` + [...K].map(k => `<button data-k="${k}" style="${font}font-size:18px;width:62px;height:62px;margin:4px;background:#6d1218;border:3px solid #fff;touch-action:none">${k}</button>`).join("");
+    stage.appendChild(box); requestAnimationFrame(() => requestAnimationFrame(() => { box.querySelector("i").style.width = "0"; }));
+    const done = ok => { clearTimeout(tm); removeEventListener("keydown", key); box.remove(); click(true); res(ok); };
+    const key = e => { const k = e.code.slice(3); if (e.code.startsWith("Key") && K.includes(k) && !e.repeat) done(k === want); };
+    addEventListener("keydown", key); box.onpointerdown = e => { const k = e.target.dataset.k; if (k) done(k === want); };
+    const tm = setTimeout(() => done(false), ms); WF.timers.push(tm);
+  });
+}
 async function wfScript() {
   const lookCam = (lim, fast) => wgLook("camera", camera.position, lim || 2.8, fast), unlook = () => wgLook("none");
   const cpos = () => ({ x: WG.pos.x, z: WG.pos.z });
   // -- 0. through the door: look at your rifle, crack the bolt, two rounds --
   WF.cap = 0; WF.pv = 0; const at = x => wfUntil(() => WF.insp >= x);
-  if (Run.rifle) { Run.ammo = 2; WF.insp = 0; fpShow(true); await at(1.3); click(true); narr("you check the rifle.", 1100); await at(2.6); click(true); thud(false); narr("two bullets.", 1500); await at(5.2); click(true); await at(6.2); WF.insp = null; fpShow(false); }
+  if (Run.rifle) { Run.ammo = 2; WF.insp = 0; fpShow(true); await at(1.3); click(true); narr("you check the rifle.", 1100); await at(2.6); click(true); thud(false); narr("still loaded.", 1500); await at(5.2); click(true); await at(6.2); WF.insp = null; fpShow(false); }
   // -- 1. walk on, and there is a deer. Its head is the only thing wrong with it --
   const D = 64, dp = wfPL(D, 0); const deer = wfDeer(dp.x, dp.z); { const A = wfPL(27.5, 0), vx = dp.x - A.x, vz = dp.z - A.z; WF.shk.forEach(q => { const k = clamp01(((q.x - A.x) * vx + (q.z - A.z) * vz) / (vx * vx + vz * vz)); if (!q.limb && Math.hypot(q.x - A.x - vx * k, q.z - A.z - vz * k) < (q.hang ? 20 : 11)) q.o.visible = false; }); } wgPlace(wfPL(0, 80).x, wfPL(0, 80).z, 0);
   WF.cap = 30; await wfUntil(() => WF.u >= 27.5); scene.updateMatrixWorld(true); WF.aim = deer.head.localToWorld(wfV(0, 0, .7)); wfTween(WF, "aimK", 1, 1.6); wfTween(WF, "clear", 1, 1.6); WF.lens = 62; wfTween(WF, "lens", 34, 1.8); wfTween(WF, "lit", 1, 1.5); narr("a deer.", 1400); await wfWait(2.2);
@@ -3324,9 +3299,9 @@ async function wfScript() {
     wfBang(); wfFlash.style.opacity = 1; WF.recoil = 1; wfShake(1.6); Run.ammo = 1; refreshInv(); await wfWait(.35); WF.scope = 0; WF.ads = null; wfScope.style.opacity = 0; fpShow(false); wfScream(1.6); WF.vp = 1; WF.lens = 30; await wfWait(.7); narr("it doesn't fall.", 1600); await wfWait(.7);
   } else await wfWait(.6);
   // -- 2. the change: bones tear out, the arms crack and contort, it swells and stands up --
-  wfTween(WF, "lens", 28, 1.4); wfScream(1.4); wfMorphStart(deer);
-  await wfUntil(() => WF.morph.t >= 2.8); wfTween(WF, "lens", 52, 2.6); wfTween(WF, "clear", 1, .5);
-  await wfUntil(() => !WF.morph); lookCam(2.9, true); WF.track = true; wfTween(WF, "aimK", 1, .2); WG.jawT = .7; await wfWait(.6);
+  wfTween(WF, "lens", 28, 1.4); wfMorphStart(deer);
+  await wfUntil(() => !WF.morph || WF.morph.t >= 14); wfTween(WF, "lens", 46, 4); wfTween(WF, "clear", 1, .5);
+  await wfUntil(() => !WF.morph); wfTween(WG, "crouch", 0, .5); lookCam(2.9, true); WF.track = true; wfTween(WF, "aimK", 1, .2); WG.jawT = .7; await wfWait(.6);
   const seatPts = () => [[WG.pos.x, WG.pos.z], [-13, 12], [-13, -6], [-6, -13.5], [0, WF_SEAT_Z]];
   const sit = async dur => {   // at its side of the board: turn to face you, fold down, plant the hands
     WG.drive = false; WG.gallop = 0; WG.pos.set(0, wgGround(0, WF_SEAT_Z), WF_SEAT_Z); WG.v = 0; WG.face = 0; lookCam(2.8); wfTween(WG, "quad", 0, dur * .5); WG.limp = 0;
@@ -3336,17 +3311,29 @@ async function wfScript() {
   if (!WF.fired) {
     // -- 3. no gun: it drops to all fours. You whip round and RUN; it is faster than you --
     WF.track = false; wfTween(WF, "aimK", 0, .5); wfTween(WG, "quad", 1, .28); WG.jawT = .8; wfSfx("growl", cpos(), 1.9); await wfWait(.34);
+    await wfPress();
     narr("RUN.", 900); wfScream(1); WF.aimK = 0; WF.tweens = WF.tweens.filter(w => w.key !== "aimK" && w.key !== "lens"); wfTween(WF, "lens", 0, .25);
     wfTween(WF, "turn", Math.PI / 2, .15); await wfWait(.16);   // half way round it is out of sight; the world behind you takes over
     const U0 = 66; WF.u = U0; WF.eyeY = undefined; WF.turn = -Math.PI / 2; wfTween(WF, "turn", 0, .17); WF.clear = .5; wfTween(WF, "clear", .25, 1);
     WF.cap = 340; WF.spd = 37; WF.pv = 30; WF.chaseT = 1; WF.sprint = 1;
-    const gaps = [[0, 44], [.9, 27], [1.7, 15], [2.5, 22], [3.3, 11], [4.2, 19], [5, 10], [6, 16], [7, 12], [60, 12]];
-    const gapAt = t => { let i = 0; while (i < gaps.length - 2 && t >= gaps[i + 1][0]) i++; const a = gaps[i], b = gaps[i + 1]; const u = clamp01((t - a[0]) / (b[0] - a[0])), p = gaps[Math.max(0, i - 1)][1], n = gaps[Math.min(gaps.length - 1, i + 2)][1], u2 = u * u;
-      return Math.max(9, .5 * (2 * a[1] + (b[1] - p) * u + (2 * p - 5 * a[1] + 4 * b[1] - n) * u2 + (3 * a[1] - p - 3 * b[1] + n) * u2 * u)); };
-    const hunt = t => { const q = wfPL(Math.max(0, WF.u - gapAt(t)), Math.sin(t * 1.7) * 5); return { x: q.x, z: q.z, y: Math.pow(Math.max(0, Math.sin(t * 4.3)), 2) * 2.2 }; };
-    { const q = hunt(0); WG.pos.set(q.x, wgGround(q.x, q.z), q.z); WG.yaw = wfYawAlong(U0); WG.quad = 1; }
-    wfRunTo(0, hunt); lookCam(3, true);
-    for (const u of [140, 232]) { await wfUntil(() => WF.u >= u); WF.glance = { t: 0, dur: 1.15, a: 3.05, look: true }; wfSfx("growl", cpos(), 1.9); wfScream(.7); }
+    for (let caught = true; caught;) {
+      caught = false; let gap = 30, press = false, last = 0;
+      WF.u = U0; WF.cap = 340; WF.spd = 30; WF.pv = 30; WF.sprint = 1; WF.chaseT = 1;
+      const hunt = t => { const dt = Math.min(.05, t - last); last = t; gap += press ? -dt * 9 : (26 - gap) * dt * 2.5; const q = wfPL(Math.max(0, WF.u - gap), Math.sin(t * 1.7) * 5); return { x: q.x, z: q.z, y: Math.pow(Math.max(0, Math.sin(t * 4.3)), 2) * 2.2 }; };
+      { const q = wfPL(U0 - 30, 0); WG.pos.set(q.x, wgGround(q.x, q.z), q.z); WG.yaw = wfYawAlong(U0); WG.quad = 1; }
+      wfRunTo(0, hunt); lookCam(3, true);
+      for (let n = 0; WF.u < 270 && !caught; n++) {
+        await wfWait(.5 + Math.random() * .5); if (n % 2 === 0) { WF.glance = { t: 0, dur: 1, a: 3.05, look: true }; wfSfx("growl", cpos(), 1.9); }
+        press = true; caught = !(await wfQte(1800, "")); press = false; if (!caught) { gap = Math.max(gap, 20); wfScream(.5); }
+      }
+      if (caught) {   // it gets you
+        WF.cap = WF.u; WF.pv = 0; WF.spd = .001; WF.glance = { t: 0, dur: 1.4, a: 3.05, look: true }; WG.jawT = .95; wfScream(1.8);
+        const a = { x: WG.pos.x, z: WG.pos.z }; await wfRunTo(.5, k => ({ x: mix(a.x, camera.position.x, k * .85), z: mix(a.z, camera.position.z, k * .85), y: Math.sin(k * Math.PI) * 6 }), true);
+        thud(true); wfNoise(.6, 300, .9); wfShake(2.5); redVig.style.opacity = 1; await wfWait(.25); killBlack.style.opacity = 1; narr("it caught you. run it again.", 1600); await wfWait(1.6);
+        redVig.style.opacity = 0; killBlack.style.opacity = 0; WG.jawT = 0;
+      }
+    }
+    WF.spd = 30;
     // -- the lure: it falls away into the trees and lets you see the board --
     await wfUntil(() => WF.u >= 286); WF.drive = null; const from = { x: WG.pos.x, z: WG.pos.z }, side = wfPL(WF.u - 34, 19);
     await wfRunTo(.45, k => ({ x: mix(from.x, side.x, k), z: mix(from.z, side.z, k) })); wfTween(WF, "sprint", 0, .8); WF.chaseT = .15; WF.spd = 15; narr("...it stopped.", 1500);
@@ -3368,18 +3355,28 @@ async function wfScript() {
     // -- 3. the gun: it is hurt and afraid of you. It runs; you run after it; every time you close in it bolts again --
     WF.track = false; wfTween(WF, "aimK", 0, .8); unlook(); WG.jawT = 0; wfTween(WF, "lens", 0, .8); wfTween(WF, "clear", .35, 2);
     wfTween(WG, "quad", 1, .25); WG.limp = .5; wfSfx("cry", cpos(), 1.8); await wfWait(.3);
-    let from = D; const bolt = async (u, lat) => { const u0 = from, l0 = lat0, dur = Math.max(.6, (u - u0) / 58); wfSfx("cry", cpos(), 1.2); wfTween(WG, "quad", 1, .15); WG.jawT = 0; unlook();
-      await wfRunTo(dur, k => { const q = wfPL(mix(u0, u, k), mix(l0, lat, k) + Math.sin(k * Math.PI * 2) * 5); return { x: q.x, z: q.z }; }); from = u; lat0 = lat; };
-    let lat0 = 0, run = bolt(150, 4); narr("it's running from you. go.", 1600); WF.cap = 122; WF.spd = 23; WF.chaseT = .45;
-    for (const [next, lat] of [[212, -5], [272, 3], [0, 0]]) {
-      await run; const stop = from; WG.drive = false; WG.face = wfYawAlong(stop) + Math.PI; wfTween(WG, "quad", .35, .35); lookCam(2.9, true); wfSfx("breath", cpos(), 1.6);
-      await wfUntil(() => WF.u >= stop - 30);
-      if (next) { WF.cap = next - 28; run = bolt(next, lat); }
+    narr("it's hurt. it goes down.", 1800); WF.follow = false; wfTween(WG, "quad", 1, .3); wfTween(WG, "crouch", 1, .35); WG.limp = 1;
+    await wfWait(.5); thud(true); wfShake(1.4); wfDustPuff(WG.pos.x, wfH(WG.pos.x, WG.pos.z), WG.pos.z, 20, 7);
+    const crawl = (x, z, t) => { const fx = Math.sin(WG.yaw), fz = Math.cos(WG.yaw);
+      [0, 1].forEach(i => { const s = hands[i].s, r = 5 + Math.sin(t * 6 + i * 3.14) * 3.5, px = x + fx * r + fz * s * 4.5, pz = z + fz * r - fx * s * 4.5; wgArm(i, wfV(px, wfH(px, pz) + .5 + Math.max(0, Math.cos(t * 6 + i * 3.14)) * 1.5, pz), { tilt: .1, curl: .6, grip: .7, spread: .3, rate: 12 }); WG.ov[i].w = 1; });
+      if (Math.random() < .25) WF.dust.emit(x, wfH(x, z) + 1, z, 0, 1, 0, .8, .5, [.35, 0, 0], .9, 9, .3, 0);
+      return { x, z, y: -1 + Math.abs(Math.sin(t * 6)) * .5 }; };
+    for (let caught = false; !caught;) {
+      let gap = 24, goal = 24, misses = 0; const u0 = WF.u; WF.cap = 316; WF.spd = 12; WF.chaseT = .45;
+      wfRunTo(0, t => { gap += (goal - gap) * .04; const q = wfPL(Math.min(345, WF.u + gap), Math.sin(t * 1.3) * 5); return crawl(q.x, q.z, t); }, true);
+      WF.track = true; wfTween(WF, "aimK", .6, .6);
+      while (WF.u < 296 && misses < 3) {
+        await wfWait(.7 + Math.random() * .7); if (WF.u >= 296) break;
+        if (await wfQte(1900, ["ROOT!", "SLIPPING!", "BRANCH!"][Math.random() * 3 | 0])) { goal = Math.max(11, goal - 2); WF.spd = 14; }
+        else { misses++; goal += 9; WF.spd = 5; wfShake(2); wfKick(.2, -.25); thud(true); narr(misses < 3 ? "you stumble. don't lose it." : "you've lost it.", 1400); wfTween(WF, "fall", .45, .2); await wfWait(.5); wfTween(WF, "fall", 0, .5); WF.spd = 12; }
+      }
+      caught = misses < 3;
+      if (!caught) { killBlack.style.opacity = 1; await wfWait(1.2); WF.u = u0; WF.pv = 0; killBlack.style.opacity = 0; }
     }
-    // the last dash: straight to its own side of the board, where it sits down and waits
-    wfSfx("cry", cpos(), 1.4); unlook(); wfTween(WG, "quad", 1, .15); const way = wfCurve([[WG.pos.x, WG.pos.z], [wfPL(318, -6).x, wfPL(318, -6).z], ...seatPts().slice(1)]);
-    WF.cap = 290; await wfRunTo(2.4, k => { const p = way(k); return { x: p.x, z: p.z }; }); await sit(1.6);
-    WF.chaseT = 0; WF.spd = 11; WF.cap = 999; narr("it's sitting down. waiting for you.", 2400); WF.seated = true;
+    narr("you've caught up to it.", 1600); WF.track = false; wfTween(WF, "aimK", 0, .8); WF.cap = 340; WF.spd = 11;
+    const way = wfCurve([[WG.pos.x, WG.pos.z], [wfPL(326, -12).x, wfPL(326, -12).z], ...seatPts().slice(1)]);
+    await wfRunTo(3.5, k => { const p = way(k); return crawl(p.x, p.z, k * 3.5); }, true); wgArmRelease(0, 3); wgArmRelease(1, 3); WG.limp = 0; await sit(1.2);await wfRunTo(1.6, k => { const p = way(k); return { x: p.x, z: p.z }; }); await sit(1);
+    WF.chaseT = 0; WF.spd = 11; WF.cap = 999; narr("it slips in behind the board.", 2000); WF.seated = true;
   }
   WF.clear = WF.clear || 0; wfTween(WF, "clear", 0, 2); WF.follow = false;
   await wfUntil(() => WG.crouch > .985 && WF.u >= WF_L - .3);
@@ -3392,7 +3389,7 @@ async function wfScript() {
 const WF_SEAT_Z = -10.6;
 function wfHandover() {   // the creature is crouched, the camera is on the board: the normal game takes over with no cut and no swap
   WF.script = false; WF.speedMul = 1; if (WF.rim) WF.rim.intensity = 0; removeEventListener("keydown", WF.keyD); removeEventListener("keyup", WF.keyU); lean = body.rotation.x; body.rotation.y = body.rotation.z = 0; head.rotation.z = 0; WG.play = true; hands.forEach(h => { h.fa = .15; }); WG.baseY = dealer3.position.y; WG.lastOcc = 0;
-  phase = "room"; $("hud").style.display = ""; $("inv").style.display = ""; handBusy = false; say(pick(LINES.start)); WA.taken = 0; takenUI();
+  phase = "room"; $("hud").style.display = ""; $("inv").style.display = WF.fired ? "none" : ""; handBusy = false; say(pick(LINES.start)); WA.taken = 0; takenUI();
 }
 /* ---------- the forest board bites back. No gun: every capture is a swipe at your face, and 25 stones taken kills you.
    Losing without the gun: a 3 s lunge. Losing with it: your second bullet, an impact frame, and it dies. ---------- */
@@ -3448,54 +3445,84 @@ function wfImpactFrame(tracer, bg, fg) {   // a two-tone freeze: only you, your 
   const bk = scene.background; killMat.color.setHex(fg); scene.overrideMaterial = killMat; scene.background = new THREE.Color(bg);
   renderer.render(scene, camera); scene.overrideMaterial = null; scene.background = bk; off.forEach(o => { o.visible = true; });
 }
+/* ---------- ANIMATION LAYER: weight, twitches and camera work added just before a frame is drawn, then removed,
+   so the scripted positions (and the plot's timing) never drift ---------- */
+const fxSpike = (x, at, fall) => x < at ? 0 : Math.exp(-(x - at) * fall);
+function fxRender(draw) {
+  const s = performance.now() / 1000, calm = RM.matches ? 0 : 1, K = WA.kill;
+  const c0 = camera.position.clone(), q0 = camera.quaternion.clone(), f0 = camera.fov, p0 = dealer3.position.clone(), r0 = dealer3.rotation.clone(), h0 = head.rotation.clone();
+  const tw = Math.pow(Math.max(0, Math.sin(s * 2.3) * Math.sin(s * 3.7)), 8);   // a rare, sharp twitch
+  let shake = 0, fov = 0, roll = 0;
+  if (DF.on) {   // the dealer kill: he swells, cocks his head, goes dead still, then the shot throws you back
+    const e = DF.e || 0, aim = sstep(3800, 5100, e), hit = fxSpike(e, DT.contact, .004);   // no zoom: he sights down the barrel and fires
+    head.rotation.z += .28 * aim; dealer3.position.y += Math.sin(s * 2.2) * .1 * (1 - aim); shake = .5 * hit;
+  } else if (K) {
+  } else if (FIN.dying) {
+    const k = clamp01((s - FIN.dying) / 2.6);
+    head.rotation.z += Math.sin(s * 47) * .5 * k; head.rotation.x -= .9 * k * k; dealer3.rotation.z += Math.sin(s * 33) * .09 * k; dealer3.position.y += Math.sin(Math.PI * k) * 1.4; shake = .06 * k; fov = -6 * k;
+  } else if (WG.on) {
+    if (WG.gallop) { const bank = Math.max(-.45, Math.min(.45, wgAngD(FIN.yaw || WG.yaw, WG.yaw) * 6)); dealer3.rotation.x += Math.sin(s * 15) * .18; dealer3.rotation.z += bank; dealer3.position.y += Math.abs(Math.sin(s * 7.5)) * 1.1; if (s - (FIN.puff || 0) > .16) { FIN.puff = s; wfDustPuff(WG.pos.x, wfH(WG.pos.x, WG.pos.z), WG.pos.z, 6, 4); wfLeafBurst(WG.pos.x, wfH(WG.pos.x, WG.pos.z) + .5, WG.pos.z, 3, 5, 3); } } FIN.yaw = WG.yaw;
+    if (phase === "out") { const run = clamp01((WF.pv - 6) / 24); fov = 11 * run; roll = Math.sin((WF.bp || 0) * Math.PI) * .028 * run; }
+    if (!WF.morph) { head.rotation.z += tw * .55 * Math.sin(s * 40); dealer3.position.y += Math.sin(s * 2.6) * .12; }
+  } else head.rotation.z += tw * .2;
+  shake *= calm; roll *= calm; if (!calm) fov = 0;
+  if (shake) { camera.translateX((Math.random() - .5) * shake); camera.translateY((Math.random() - .5) * shake); roll += (Math.random() - .5) * shake * .12; }
+  if (roll) camera.rotateZ(roll);
+  if (fov) { camera.fov = f0 + fov; camera.updateProjectionMatrix(); }
+  draw();
+  camera.position.copy(c0); camera.quaternion.copy(q0); if (fov) { camera.fov = f0; camera.updateProjectionMatrix(); }
+  dealer3.position.copy(p0); dealer3.rotation.copy(r0); head.rotation.copy(h0);
+}
+const kf = (x, k) => { if (x <= k[0][0]) return k[0][1]; for (let i = 1; i < k.length; i++) if (x < k[i][0]) return mix(k[i - 1][1], k[i][1], sstep(k[i - 1][0], k[i][0], x)); return k[k.length - 1][1]; };
 function wfAttackTick(t, dt) {
   if (WA.swipe) wfSwipeTick(t, dt);
   const K = WA.kill; if (!K) return false;
-  const e = (K.t += dt), F = K.f, calm = RM.matches ? .25 : 1, gun = K.gun, SHOT = 1.25;
+  const e = (K.t += dt), F = K.f, calm = RM.matches ? .2 : 1, gun = K.gun, SHOT = 1.18, a = gun ? Math.min(e, SHOT) : e, fall = gun ? Math.pow(clamp01((e - 1.68) / .38), 2) : 0, asp = Math.min(1.2, camera.aspect);
   camera.updateMatrixWorld(true);
-  const C = (x, y, z) => camera.localToWorld(wfV(x, y, z));
-  // it gathers itself, then comes over the board at you
-  const tm = gun && e > SHOT ? SHOT : e, lunge = gun ? Math.pow(clamp01((tm - .45) / 1), 1.5) : Math.pow(clamp01((tm - .5) / .55), 2);
-  const fallen = gun ? sstep(2.35, 3.15, e) : 0, hit = gun && e >= SHOT ? sstep(2.1, 2.45, e) : 0;
-  WG.drive = true; WG.v = 0; WG.gallop = 0; WG.crouch = mix(1, .25, sstep(.1, .7, tm)); WG.quad = .55 * lunge; WG.jawT = e < .3 ? .4 : .95; WG.tilt = gun ? 0 : Math.sin(e * 21) * .16 * clamp01((e - 1.05) * 3);
-  wgLook("camera", camera.position, 2.8, true); if (e < 1.05 || gun) WG.pos.copy(K.from);
-  wgStep(Math.max(dt, .001), t, true);
-  { const hw = wgHeadWorld(), aim = gun ? C(0, .5, -11) : C(Math.sin(e * 33) * .25 * (e > 1.05 ? 1 : 0), -.1 + Math.cos(e * 27) * .18 * (e > 1.05 ? 1 : 0), e < 1.05 ? -5.4 : -4.3);
-    const d = aim.sub(hw).multiplyScalar(lunge); d.y += Math.sin(lunge * Math.PI) * 3;
-    d.y -= hit * 3 + fallen * 6; d.z -= hit * 4; dealer3.position.add(d); dealer3.rotation.z = fallen * 1.35; dealer3.rotation.x = -hit * .35 * (1 - fallen); head.rotation.x -= hit * 1.1;
-    dealer3.updateMatrixWorld(true); body.updateMatrixWorld(true);
-    hands.forEach(h => { const reach = lunge * (1 - fallen), W = restW(h).clone().lerp(C(h.s * mix(7, 3.4, clamp01((e - .8) * 2)) * Math.min(1.2, camera.aspect), -1.6 + (gun ? -.8 : 0), -7), reach); if (fallen) W.lerp(wfV(h.s * 6, GY + .3, -4), fallen);
-      wfArmAt(h, W, Math.atan2(camera.position.x - W.x, camera.position.z - W.z), mix(.1, -.9, reach), mix(.22, .5, reach), mix(.1, .6, reach), HS(), t); }); }
+  const C = (x, y, z) => camera.localToWorld(wfV(x * asp, y, z)), once = (n, at, f) => { if (e >= at && !F[n]) { F[n] = 1; f(); } };
+  const shake = a => { camera.translateX((Math.random() - .5) * a * calm); camera.translateY((Math.random() - .5) * a * calm); camera.rotateZ((Math.random() - .5) * a * .12 * calm); };
+  const dust = n => wfDustPuff(0, GY, -4, n, 9), lean = (W, h) => Math.atan2(camera.position.x - W.x, camera.position.z - W.z);
+  // one keyframed performance each: crouch, how far the head travels to you, height, pitch
+  const crouch = kf(a, [[0, .5], [.45, 1], [.8, 0], [.95, 0], [1.2, .9], [1.5, .4]]);
+  const lunge = kf(a, [[.45, 0], [.8, -.2], [.95, -.2], [1.2, .5], [1.4, 1]]);
+  const rise = kf(a, [[.45, 0], [.8, 4.5], [.95, 4.8], [1.2, -.5], [1.4, 0]]);
+  WG.drive = true; WG.v = 0; WG.gallop = 0; WG.crouch = crouch; WG.quad = gun ? 0 : .5 * clamp01(lunge); WG.leap = 0;
+  WG.jawT = fall > .9 ? .001 : e < .45 ? .1 : .95;
+  WG.tilt = .7 * sstep(0, .4, a) * (1 - sstep(.45, .7, a));
+  wgLook("camera", camera.position, 2.8, true); WG.pos.copy(K.from); wgStep(Math.max(dt, .001), t, true);
+  const hw = wgHeadWorld(), d = C(0, -.2, -4.4).sub(hw).multiplyScalar(lunge); d.y += rise;
+  dealer3.position.add(d); dealer3.position.y -= fall * 9; dealer3.rotation.x = 0; dealer3.rotation.z = fall * 1.4;
+  const arm = (h, W, tilt, curl, spread) => wfArmAt(h, W, lean(W, h), tilt, curl, spread, HS(), t);
+  hands.forEach(h => { const s = h.s, W = restW(h).clone().lerp(wfV(s * 13, GY + 15, -9), sstep(.45, .8, a)).lerp(wfV(s * 6, GY + .4, -1), Math.pow(clamp01((a - .95) / .18), 2)).lerp(C(s * 3.1, -.6, -4.6), sstep(1.25, 1.45, a)).lerp(wfV(s * 9, GY + .3, -3), fall);
+    arm(h, W, kf(a, [[.45, .1], [.8, -1.2], [1.13, .1], [1.45, -.7]]), kf(a, [[.8, .1], [1.13, .5], [1.45, 1]]), kf(a, [[.8, .7], [1.45, .15]])); });
+  once("s", .55, () => { wfScream(1.8); wfSfx("sting", null, 2); });
+  once("slam", 1.13, () => { thud(true); wfNoise(.6, 180, 1); dust(30); wfLeafBurst(0, GY + 1, -4, 40, 12, 6); });
   if (!gun) {
-    if (e >= .5 && !F.leap) { F.leap = 1; wfScream(1.5); wfSfx("sting", null, 1.8); }
-    if (e >= 1.05 && !F.bite) { F.bite = 1; thud(true); wfNoise(.6, 300, .9); wfNoise(.3, 5200, .6); }
-    if (e >= 1.05) { const k = Math.exp(-(e - 1.05) * 2.2) * calm; camera.translateX((Math.random() - .5) * 1.3 * k); camera.translateY((Math.random() - .5) * 1.1 * k); camera.rotateZ((Math.random() - .5) * .22 * k + .3 * sstep(1.05, 1.5, e) * calm); }
-    redVig.style.opacity = e < 1.05 ? .35 * lunge : 1;
-    killBlack.style.opacity = sstep(2.3, 2.95, e);
+    const bite = e > 1.4 && e < 2.35 ? 1 : 0;
+    head.rotation.z += Math.sin(e * 26) * .8 * bite; head.rotation.y += Math.sin(e * 17) * .45 * bite;
+    once("bite", 1.4, () => { wfNoise(.6, 300, .9); wfNoise(.3, 5200, .6); wfSfx("snap", null, 2.5); });
+    shake(1.4 * fxSpike(e, 1.13, 7) + (bite ? .45 : 0));
+    camera.translateY(kf(e, [[1.45, 0], [1.9, 2.6], [2.3, 3], [2.65, -6]])); camera.rotateZ(kf(e, [[1.45, 0], [1.9, .3], [2.3, -.2], [2.65, 1.5]]) * calm);
+    once("drop", 2.62, () => { thud(true); wfNoise(.5, 120, 1); });
+    redVig.style.opacity = kf(e, [[1.13, 0], [1.4, 1]]); killBlack.style.opacity = sstep(2.65, 3.2, e);
   } else {
-    fpShow(true); const up = sstep(.15, .8, e), kick = e >= SHOT ? Math.exp(-Math.max(0, e - 2.1) * 6) : 0, nar = camera.aspect < 1;
-    FP.V.position.copy(camera.position); FP.V.quaternion.copy(camera.quaternion); FP.G.scale.setScalar(nar ? .62 : 1);
-    FP.G.position.set(nar ? .28 : .75, mix(-4.5, -1.15, up) - sstep(2.6, 3.4, e) * 2, -3.5 + kick * .35); FP.G.rotation.set(.04 + kick * .14, .17, 0); FP.shells.forEach(x => { x.visible = false; });
-    if (e >= SHOT && !F.bang) { F.bang = 1; Run.ammo = 0; wfBang(); thud(true); }
+    fpShow(true); const up = sstep(.15, .8, e), kick = e >= SHOT ? Math.exp(-Math.max(0, e - 1.68) * 6) : 0;
+    FP.V.position.copy(camera.position); FP.V.quaternion.copy(camera.quaternion); FP.G.scale.setScalar(camera.aspect < 1 ? .62 : 1);
+    FP.G.position.set(camera.aspect < 1 ? .28 : .75, mix(-4.5, -1.15, up) - sstep(2.3, 3, e) * 2.5, -3.5 + kick * .35); FP.G.rotation.set(.04 + kick * .14, .17, 0); FP.shells.forEach(x => { x.visible = false; });
+    once("bang", SHOT, () => { Run.ammo = 0; wfBang(); thud(true); });
+    once("die", 1.68, () => { wfSfx("cry", { x: 0, z: -6 }, 2.2); });
+    once("fall", 2.06, () => { thud(true); wfNoise(.8, 200, 1); dust(40); wfLeafBurst(0, GY + 1, -2, 50, 14, 7); });
+    head.rotation.x -= 1.2 * sstep(1.18, 1.3, e) * (1 - fall); shake(1.3 * fxSpike(e, 2.06, 5)); killBlack.style.opacity = sstep(3, 3.6, e);
   }
-  if (gun && e >= SHOT && e < 2.1) {   // the impact frame: three held pictures
-    if (!F.tracer) { FP.G.updateMatrixWorld(true); const a = FP.G.localToWorld(wfV(0, .2, -4.9)), b = wgHeadWorld(), m = F.tracer = new THREE.Mesh(new THREE.CylinderGeometry(.035, .008, a.distanceTo(b), 8), new THREE.MeshBasicMaterial({ color: 0xfffbe8 }));
-      m.add(new THREE.Mesh(new THREE.CylinderGeometry(.11, .015, a.distanceTo(b), 10, 1, true), new THREE.MeshBasicMaterial({ color: 0xffb45a, transparent: true, opacity: .35, blending: THREE.AdditiveBlending, depthWrite: false })));
+  if (gun && e >= SHOT && e < 1.68) {
+    if (!F.tracer) { FP.G.updateMatrixWorld(true); const a = FP.G.localToWorld(wfV(0, .2, -4.9)), b = wgHeadWorld(), m = F.tracer = new THREE.Mesh(new THREE.CylinderGeometry(.08, .02, a.distanceTo(b), 8), new THREE.MeshBasicMaterial({ color: 0xfffbe8 }));
       m.position.copy(a).lerp(b, .5); m.quaternion.setFromUnitVectors(_Yv, b.clone().sub(a).normalize()); scene.add(m);
-      const burst = new THREE.Mesh(new THREE.IcosahedronGeometry(1.1, 0), m.material); burst.scale.set(1, 1, 1); burst.position.set(0, a.distanceTo(b) / 2, 0); m.add(burst);
-      for (let i = 0; i < 12; i++) { const s = new THREE.Mesh(new THREE.ConeGeometry(.22, 3 + (i % 3) * 1.4, 4), m.material), an = i / 12 * 6.283; s.position.set(Math.cos(an) * 2, a.distanceTo(b) / 2, Math.sin(an) * 2); s.quaternion.setFromUnitVectors(_Yv, wfV(Math.cos(an), 0, Math.sin(an))); m.add(s); } }
-    const x = e - SHOT, step = RM.matches ? 0 : x < .34 ? 0 : x < .52 ? 1 : 2, look = [[0xffffff, 0x000000], [0x000000, 0xffffff], [0xc4101c, 0x000000]][step];
-    starDiv.style.opacity = RM.matches ? 0 : step === 1 ? 0 : .9; redVig.style.opacity = 0;
-    wfImpactFrame(F.tracer, look[0], look[1]); return true;
+      for (let i = 0; i < 14; i++) { const s = new THREE.Mesh(new THREE.ConeGeometry(.25, 3 + (i % 3) * 1.8, 4), m.material), an = i / 14 * 6.283; s.position.set(Math.cos(an) * 2.2, a.distanceTo(b) / 2, Math.sin(an) * 2.2); s.quaternion.setFromUnitVectors(_Yv, wfV(Math.cos(an), 0, Math.sin(an))); m.add(s); } }
+    const x = e - SHOT, step = RM.matches ? 0 : x < .26 ? 0 : x < .38 ? 1 : 2, look = [[0xffffff, 0], [0, 0xffffff], [0xc4101c, 0]][step];
+    starDiv.style.opacity = RM.matches || step === 1 ? 0 : .9; wfImpactFrame(F.tracer, look[0], look[1]); return true;
   }
-  if (gun) {
-    starDiv.style.opacity = 0; if (F.tracer) F.tracer.visible = false;
-    if (e >= 2.1 && !F.die) { F.die = 1; wfSfx("cry", { x: 0, z: -6 }, 2); wfScream(1.3); }
-    if (e >= 3.05 && !F.thump) { F.thump = 1; thud(true); wfNoise(.7, 240, .8); wfShake(1); }
-    if (F.thump) { const k = Math.exp(-(e - 3.05) * 5) * calm; camera.translateY((Math.random() - .5) * .8 * k); }
-    killBlack.style.opacity = sstep(4, 4.7, e);
-  }
-  if (e >= (gun ? 4.8 : 3)) { wfKillEnd(); return !gun; }
+  if (gun) { starDiv.style.opacity = 0; if (F.tracer) F.tracer.visible = false; }
+  if (e >= (gun ? 3.7 : 3.4)) { wfKillEnd(); return !gun; }
   return false;
 }
 function wfKillEnd() {
@@ -3549,7 +3576,7 @@ function outFrame(t) {   // the walk, the arrival and the kneel: the creature, t
   if (!WF.on) return; const dt = WF.last ? Math.min(.05, Math.max(.001, (t - WF.last) / 1000)) : .016; WF.last = t; wfStep(dt, t);
   if (t - _wfLastBoard > 120 && WF.u > 300) { _wfLastBoard = t; drawBoard(t); tex.needsUpdate = true; }
   eyes.forEach(e => e.scale.setScalar(1 + WF.eyeBoost * .6)); eyeLight.intensity = .6 + WF.eyeBoost * 1.2; WG.jawG.rotation.x += (WG.jawT || .1 + WF.eyeBoost * .25 - WG.jawG.rotation.x) * .08;
-  renderer.render(scene, camera);
+  fxRender(() => renderer.render(scene, camera));
 }
 function wfCleanup() {
   WF.on = false; removeEventListener("keydown", WF.keyD); removeEventListener("keyup", WF.keyU); WF.waiters.length = 0; WF.tweens = []; WF.timers.forEach(clearTimeout); WF.timers = []; wfAudioStop(); WF.cols = [];
