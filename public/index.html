@@ -1036,9 +1036,19 @@ function needLean(s, W, hs) {   // how far he must bend at the waist for his arm
   for (let th = REST_LEAN; th < MAX_LEAN; th += .02) if (shoulderAt(s, th).distanceTo(W) - .8 * hs <= ARM() * .9) return th;
   return MAX_LEAN;
 }
+// idle life: slow layered waves never quite repeat, so nothing loops visibly
+const wander = (t, k) => Math.sin(t * .00071 + k) * .6 + Math.sin(t * .00113 + k * 2.7) * .4;
+const burst = (t, period, len) => { const u = (t % period) / len; return u < 1 ? Math.sin(Math.PI * u) : 0; };   // an occasional gesture
+function alive(t) {
+  const k = DF.on || FIN.on || ASIDE.t0 || WG.on ? 0 : 1;
+  if (!WG.on) { body.position.y = k * Math.sin(t * .0017) * .055; body.rotation.y = k * wander(t, 1) * .07; body.rotation.z = k * wander(t, 4) * .03; head.rotation.z = k * (wander(t, 2) * .07 + burst(t, 11300, 2200) * .16); }
+  else if (WG.play && !WA.kill) { const w = 1 - topK;
+    body.rotation.y = w * (wander(t * 1.7, 1) * .2 + burst(t, 6100, 700) * .16); body.rotation.z = w * (wander(t * 1.4, 4) * .11 + Math.sin(t * .0019) * .035);
+    body.position.y = w * (Math.sin(t * .0026) * .1 - burst(t + 2000, 8300, 1300) * .45); body.position.z = w * (wander(t, 5) * .18 + burst(t, 10700, 1800) * .6); }
+}
 function pose(h, W, yaw, tilt, curl, grip, spread, scl, S, t) {
   const G = h.G; G.position.copy(W); G.rotation.set(tilt, yaw, 0); G.scale.setScalar(scl);
-  h.fingers.forEach((f, i) => { setCurl(f, curl + grip * (.05 + i * .13) + Math.sin(t * .0013 + i * 1.7 + h.s) * (h.fa || .035)); f.rotation.y = (i - 1.5) * spread * h.s; });
+  h.fingers.forEach((f, i) => { setCurl(f, curl - (h.drum ? h.drum[i] || 0 : 0) + grip * (.05 + i * .13) + Math.sin(t * .0013 + i * 1.7 + h.s) * (h.fa || .035)); f.rotation.y = (i - 1.5) * spread * h.s; });
   setCurl(h.thumb, curl * .7 + grip * .22 + .12); h.thumb.rotation.y = h.s * (-.5 + grip * .55 - spread * .5);
   G.updateMatrixWorld(true);
   // Two-bone arm from the shoulder socket to the wrist. The arm shortens a little when the hand is close (so the elbow stays a natural right angle) and the elbow swings out behind and below.
@@ -1387,13 +1397,17 @@ function handFrame(t) {
     if (DF.on && DF.e >= DT.raise0 && DF.cp) { WG.on ? dfHand(h, i, S, t, hs) : rifleHand(h, S, t, hs); return; }   // the defeat: his hands rise and reach for you
     if (!(H.on && H.h === h)) {   // resting: fingertips are planted on the desk, so the hand sits on its fingers instead of digging through the wood
       const cu = .22 + Math.pow(Math.max(0, Math.sin(t * .0007 + i * 3)), 8) * .06, W = restW(h), ry = rYaw(h), tips = [...h.fingers, h.thumb].map(f => f.userData.tip);
-      pose(h, W, ry, .06, cu, .5, .1, hs, S, t);
+      const drumming = burst(t + i * 6100, 9700, 2100);
+      h.drum = [0, 1, 2, 3].map(n => drumming * (WG.on ? .75 : .42) * Math.max(0, Math.sin(t * .014 - n * 1.25)));
+      W.x += wander(t, i * 3 + 1) * .16; W.z += wander(t, i * 3 + 2) * .14 + burst(t + i * 4300, 13700, 1500) * .35; const turn = wander(t, i + 8) * .1;
+      pose(h, W, ry + turn, .06, cu, .5, .1, hs, S, t);
       let need = -1e9; tips.forEach(c => { c.getWorldPosition(tmpV); need = Math.max(need, surfY(tmpV.x, tmpV.z) + .07 - tmpV.y); });
-      W.y += need; h.restY = W.y; pose(h, W, ry, .06, cu, .5, .1, hs, S, t); return;
+      const lift = WG.on ? burst(t + i * 3100, 6800, 1100) * .9 : 0; h.restY = W.y + need; W.y += need + lift; pose(h, W, ry + turn, .06, cu, .5, .1, hs, S, t); h.soft = W.clone(); h.softT = t; return;
     }
     const e = t - H.t0, P = H.plan; let k = 0; while (k < P.length - 2 && e >= P[k + 1].t) k++;
     const a = P[k], b = P[k + 1], u = ease(clamp01((e - a.t) / (b.t - a.t))), L = (x, y) => x + (y - x) * u;
-    const W = a.W.clone().lerp(b.W, u); W.y += Math.sin(Math.PI * u) * a.arc;
+    let W = a.W.clone().lerp(b.W, u); W.y += Math.sin(Math.PI * u) * a.arc; h.drum = null;
+    if (h.soft && t - h.softT < 100) W = h.soft.lerp(W, 1 - Math.exp(-(t - h.softT) / 55)).clone(); else h.soft = W.clone(); h.softT = t;
     pose(h, W, L(a.yaw, b.yaw), L(a.tilt, b.tilt), L(a.curl, b.curl), L(a.grip, b.grip), L(a.spread, b.spread), hs, S, t);
     leanT = needLean(h.s, W, hs);
     if (H.mode === "remove") {
@@ -1518,7 +1532,7 @@ async function doSwitch() {   // walk to the wall in the dark and flip the switc
   ST.busy = true; clearInterval(narrT); $("story").style.opacity = 0;
   await walk(1.9, 5.3, 0, -.04);
   await hwt(250); click(false); thud(true); await hAnim(180, e => { swLever.rotation.z = -.4 + .8 * e; });
-  ST.light = true; ST.lt0 = performance.now(); click(true);
+  paintWaiver(); ST.light = true; ST.lt0 = performance.now(); click(true);
   narr("the light hums. it should not be on.", 1800); await hwt(1200); ST.busy = false;
 }
 async function doWaiver() {   // walk past the switch and the first painting; the paper on the desk IS the waiver menu: it lifts to your face and becomes the screen; you keep facing the door
@@ -1526,7 +1540,7 @@ async function doWaiver() {   // walk past the switch and the first painting; th
   const pp = paperMesh.position, p0 = pp.clone(), wv = $("waiver");
   await walk(-.6, -1.9, 0, -.08);
   const b = basis(), d = .95, vh = 2 * d * Math.tan(camera.fov * Math.PI / 360), vw = vh * camera.aspect, sw = stage.clientWidth, sh = stage.clientHeight;
-  wv.style.visibility = "hidden"; wv.style.animation = "none"; wv.style.display = "block"; const dw = wv.offsetWidth, dh = wv.offsetHeight; wv.style.display = "none"; wv.style.visibility = ""; wv.style.animation = "";
+  wv.style.visibility = "hidden"; wv.style.animation = "none"; wv.style.display = "block"; const dw = wv.offsetWidth, dh = wv.offsetHeight; wv.style.display = "none"; wv.style.visibility = ""; wv.style.animation = ""; paintWaiver();
   const tgt = b.p.clone().addScaledVector(b.f, d), sx = dw / sw * vw / .8, sz = dh / sh * vh / 1.18, q1 = new THREE.Quaternion().setFromRotationMatrix(new THREE.Matrix4().makeBasis(b.r, b.f.clone().negate(), b.u.clone().negate()));
   thud(false);
   await hAnim(1100, e => { pp.lerpVectors(p0, tgt, e); paperMesh.quaternion.identity().slerp(q1, e); paperMesh.scale.set(1 + (sx - 1) * e, 1, 1 + (sz - 1) * e); }, x => x * x * (3 - 2 * x));
@@ -1629,6 +1643,14 @@ $("bellBtn").onclick = () => {   // two presses, so a stray thumb cannot pass yo
 };
 $("zoomBtn").onclick = () => { zoomOn = !zoomOn; $("zoomBtn").textContent = zoomOn ? "WHOLE BOARD" : "ZOOM SECTION"; };
 $("hud").onclick = () => $("hud").classList.toggle("open");
+const PERF = { last: 0, avg: 16, n: 0, pr: Math.min(devicePixelRatio, 1.5) };
+function perfTick(t) {   // shadows every other frame; resolution steps down (or back up) to hold the frame rate
+  const d = t - PERF.last; PERF.last = t; renderer.shadowMap.autoUpdate = false; renderer.shadowMap.needsUpdate = !(++PERF.n & 1);
+  if (d > 0 && d < 200) PERF.avg += (d - PERF.avg) * .05;
+  if (PERF.n % 90) return;
+  const max = Math.min(devicePixelRatio, 1.5), pr = PERF.avg > 22 ? Math.max(.75, PERF.pr - .25) : PERF.avg < 17.5 ? Math.min(max, PERF.pr + .25) : PERF.pr;
+  if (pr !== PERF.pr) { PERF.pr = pr; renderer.setPixelRatio(pr); renderer.setSize(stage.clientWidth, stage.clientHeight, false); }
+}
 function frame3d(t) {
   requestAnimationFrame(frame3d);
   dockTick(t);
@@ -1638,7 +1660,7 @@ function frame3d(t) {
   if (FIN.freeze) { renderer.render(scene, camera); return; }   // the freeze frame: nothing moves
   const dtF = lastFrameT ? Math.min(.05, Math.max(.001, (t - lastFrameT) / 1000)) : .016; lastFrameT = t;
   if (DF.screen) { if (Post.ok) dfScreenFrame(t); return; }   // the defeat screen is only the signal shader: the room is not drawn
-  if (t - lastDraw >= 50 && !DF.frozen) { lastDraw = t; drawBoard(t); tex.needsUpdate = true; }
+  perfTick(t); if (t - lastDraw >= 32 && !DF.frozen) { lastDraw = t; drawBoard(t); tex.needsUpdate = true; }
   const p = view.p, over = !!Game.state.over;
   if (t > blackoutUntil && !DF.on && Math.random() < .0012 + p * .002) blackoutUntil = t + 90 + Math.random() * 160;
   const out = t < blackoutUntil, target = lightsOut ? .04 : out ? .12 : (endAnim === "win" ? 2.4 : endAnim === "wake" ? .7 : endAnim === "lose" ? .4 : 1.3) * (DF.frozen ? .95 : .9 + .1 * Math.sin(t * .013) * Math.random());
@@ -1652,8 +1674,9 @@ function frame3d(t) {
     dealer3.scale.setScalar(dealer3.scale.x + (DS - dealer3.scale.x) * .05); robe.visible = false; lap.visible = true; chairG.position.z += -chairG.position.z * .1; chairG.rotation.y += -chairG.rotation.y * .1; }
   if (DF.on) { const kk = 1 - Math.exp(-dtF * 3.5); head.rotation.x += (-REST_LEAN - .04 - head.rotation.x) * kk; head.position.y = 5.0; }   // level gaze, straight down the lens
   else if (WG.on) wgPlay(t, dtF);
-  else { head.rotation.x += ((endAnim === "win" ? .6 : p * .2 + (H.on ? .2 : 0) - lean * .45) - head.rotation.x) * .03; head.position.y = 5.0 + Math.sin(t * .0012) * .05; }
-  const goal = DF.on ? 0 : H.on ? Math.max(-.5, Math.min(.5, H.T.x / 6)) : hover >= 0 ? Math.max(-.45, Math.min(.45, (cellXY(hover).x - BW / 2) / (BW / 2) * .5)) : 0;
+  else { head.rotation.x += ((endAnim === "win" ? .6 : p * .2 + (H.on ? .2 : 0) - lean * .45 + wander(t, 3) * .05 + burst(t, 9100, 900) * .14) - head.rotation.x) * .03; head.position.y = 5.0 + Math.sin(t * .0012) * .05; }
+  const goal = DF.on ? 0 : H.on ? Math.max(-.5, Math.min(.5, H.T.x / 6)) : hover >= 0 ? Math.max(-.45, Math.min(.45, (cellXY(hover).x - BW / 2) / (BW / 2) * .5)) : wander(t, 6) * .14 + burst(t, 7900, 1700) * (Math.floor(t / 7900) % 2 ? .4 : -.4);   // glances about when nothing holds his eye
+  
   if (!WG.on) head.rotation.y += (goal - head.rotation.y) * .05;
   const gl = DF.on ? DF.glow : over ? (endAnim === "win" ? .35 : 2.2) : 1 + p * .8; eyeLight.intensity += ((DF.on ? 2.2 : over ? (endAnim === "win" ? .15 : 1.6) : .5 + p * .6) - eyeLight.intensity) * .05;
   eyes.forEach(e => { e.scale.set(gl, !DF.on && t > blinkAt && t < blinkAt + 130 ? .1 : gl, gl); });
@@ -1670,7 +1693,7 @@ function frame3d(t) {
     const vbOn = wk >= 1 && !over && !DF.on && !DF.screen && (!WG.on || (WG.play && !WA.kill && !endSeq)); if (vbOn !== viewBtnOn) { viewBtnOn = vbOn; $("viewBtn").style.display = vbOn ? "block" : "none"; if (!vbOn) { topView = false; $("viewBtn").textContent = "TOP VIEW" + KEYHINT; } }
     topK += ((topView && vbOn ? 1 : 0) - topK) * (1 - Math.exp(-dtF * 6));
     if (topK > .002) {   // top-down: straight above the board, board's far edge (the dealer's side) at the top of the screen
-      const a = camera.aspect; let fx = 0, fz = 1.2, d = (a < 1 ? 5 : 5.8) / (TAN31 * Math.min(1, a));
+      const a = camera.aspect; let fx = 0, fz = a < 1 ? .2 : -.8, d = (a < 1 ? 5.3 : 8.2) / (TAN31 * Math.min(1, a));
       const ef = Game.effForced(), k = ef !== null ? ef : hover >= 0 ? Math.floor(Math.floor(hover / GD) / GN) * GN + Math.floor((hover % GD) / GN) : null;
       if (zoomOn && GN === 4 && k !== null) {   // frame just the section you have to play in
         const first = Math.floor(k / GN) * GN * GD + (k % GN) * GN, A = cellWorld(first), B = cellWorld(first + (GN - 1) * (GD + 1));
@@ -1679,8 +1702,8 @@ function frame3d(t) {
       const e = topF.d ? 1 - Math.exp(-dtF * 7) : 1; topF.x += (fx - topF.x) * e; topF.z += (fz - topF.z) * e; topF.d += (d - topF.d) * e;
       np.lerp(new THREE.Vector3(topF.x, .225 + topF.d, topF.z), topK); lt.lerp(new THREE.Vector3(topF.x, .225, topF.z), topK); camera.up.set(0, 1 - topK, -topK).normalize();
     } else camera.up.set(0, 1, 0);
-    body.visible = topK < .5; hands.forEach(h => [h.G, h.upper, h.fore, h.elbow].forEach(o => { if (!o) return; const hide = topK >= .5 && !(H.on && H.h === h); if (hide && o.visible) { o.visible = false; o.userData.topHid = true; } else if (!hide && o.userData.topHid) { o.visible = true; o.userData.topHid = false; } })); if (!WG.on) setFov(62); camera.position.copy(np); camera.lookAt(lt);
-    camera.userData.ortho = topK > .995;
+    if (!WG.on) setFov(62); camera.position.copy(np); camera.lookAt(lt);
+    camera.userData.ortho = false;   // stay in perspective: switching to a flat view made the dealer snap smaller
     if (camera.userData.ortho) { camera.position.set(topF.x, .225 + topF.d, topF.z); camera.up.set(0, 0, -1); camera.lookAt(topF.x, .225, topF.z);
       const hh = topF.d * Math.tan(camera.fov * Math.PI / 360), hw = hh * camera.aspect; camera.projectionMatrix.makeOrthographic(-hw, hw, hh, -hh, .1, 300); camera.projectionMatrixInverse.copy(camera.projectionMatrix).invert(); }
     else if (camera.userData.wasOrtho) camera.updateProjectionMatrix();
@@ -1692,13 +1715,16 @@ function frame3d(t) {
       const c = !!(v && ch && ch[i] && !(ghost.size && ghost.has(i)));
       if (v !== u.v) { u.v = v; u.t0 = t - 1e4; }
       if (v && v !== u.mv) { u.mv = v; m.material = stoneM[v]; }
+      if (!ghost.has(i)) { const h = u.home || (u.home = cellWorld(i)); m.position.x = h.x; m.position.z = h.z; m.rotation.set(0, 0, 0); }   // a swiped stone goes back to its square
       m.visible = !!v; if (!v) continue;
       const k = Math.min(1, (t - u.t0) / 260), s = c ? CH_SCALE : REST_SCALE;   // Champion Chain stones (both colours) are bigger, every other stone smaller
       const bz = Math.max(0, 1 - (t - u.t0 - 260) / 200); m.position.y = .225 + .16 * SK * s + (1 - k) * (1 - k) * .9 + Math.sin(bz * Math.PI) * .07; m.scale.set(s * SK, .45 * s * SK, s * SK); } }
   { const k = (t - bellRung) / 1400, w = k < 1 ? Math.exp(-4 * k) * Math.sin(k * 60) : 0;   // the bell shivers after it is rung
     bellDome.position.y = k < .08 ? -.12 * (k / .08) : 0; bellDome.rotation.z = w * .12; bellDome.rotation.x = w * .08;
     bellG.visible = phase === "room" && !Game.state.over; bellM.emissiveIntensity = !bellG.visible ? 0 : !canBell() ? .12 : bellHover ? 1.1 : .5 + .4 * Math.sin(t * .008); }
+  alive(t);
   handFrame(t);
+  if (!WG.on && topK > .01) body.rotation.x *= 1 - topK;   // sit back so his head does not cover the board
   if (WG.on && wfAttackTick(t, dtF)) return;
   if (SIG.on && Post.ok) { Post.apply(t, SIG, null); Post.render(!(DF.on && SIG.fade <= .001)); } else renderer.render(scene, camera);   // through the signal shader during the defeat only
 }
@@ -1967,15 +1993,18 @@ function takeRifle() {   // called after aim()
 
 /* the defeat, in the cabin: he takes up the rifle, shoulders it at you and fires (same clock, camera, impact and end screen as before) */
 function rifleTick() {
-  const e = Math.min(DF.e, DT.contact), lift = ease(clamp01((e - 3000) / 1900)), aim = ease(clamp01((e - 5100) / 1300)), cp = DF.cp;
+  const e = Math.min(DF.e, DT.contact), lift = ease(clamp01((e - 2900) / 1900)), u = clamp01((e - 4600) / 1700), aim = 1 + 2.2 * Math.pow(u - 1, 3) + 1.2 * Math.pow(u - 1, 2), cp = DF.cp;   // shoulders it with a small settle
   const at = (x, y, z) => cp.hw.clone().add(new THREE.Vector3(x, y, z));
-  const carryP = at(3.4, -2.3, 1.6), carryQ = new THREE.Quaternion().setFromUnitVectors(Zax, new THREE.Vector3(-.75, .55, .3).normalize());
-  const aimP = at(2.3, -1.25, .9), aimQ = new THREE.Quaternion().setFromUnitVectors(Zax, cp.pos.clone().add(new THREE.Vector3(-1.5, -.9, 0)).sub(aimP).normalize());
-  rifle.visible = true; rifle.position.copy(RIFLE_REST.p).lerp(carryP, lift).lerp(aimP, aim); rifle.quaternion.copy(RIFLE_REST.q).slerp(carryQ, lift).slerp(aimQ, aim);
-  rifle.scale.setScalar(mixN(1, .8, lift)); muzzle.visible = !!DF.f.contact && DF.e < DT.holdEnd; rifle.updateMatrixWorld(true);
+  const carryP = at(2.6, -2.5, 1.5), carryQ = new THREE.Quaternion().setFromUnitVectors(Zax, new THREE.Vector3(-.8, .3, .5).normalize());
+  const aimP = at(1.2, -1.3, 1), aimQ = new THREE.Quaternion().setFromUnitVectors(Zax, cp.pos.clone().addScaledVector(cp.r, .25).addScaledVector(cp.u, -.55).sub(aimP).normalize());
+  const sinceShot = Math.max(0, DF.e - DT.contact), kick = (1 - Math.exp(-sinceShot / 35)) * Math.exp(-sinceShot / 320);
+  rifle.visible = true; rifle.position.copy(RIFLE_REST.p).lerp(carryP, lift).lerp(aimP, aim); rifle.position.y += Math.sin(Math.PI * lift) * .6;
+  rifle.quaternion.copy(RIFLE_REST.q).slerp(carryQ, lift).slerp(aimQ, Math.min(1, aim));
+  rifle.translateZ(-1.3 * kick); rifle.rotateX(-.22 * kick);   // recoil: back and up, then settle
+  rifle.scale.setScalar(mixN(1, .8, lift)); muzzle.visible = !!DF.f.contact && sinceShot < 140; rifle.updateMatrixWorld(true);
 }
-function rifleHand(h, S, t, hs) {   // h.s = +1 (screen right) works the trigger; the other steadies the barrel
-  const e = Math.min(DF.e, DT.contact), lead = h.s > 0, k = ease(clamp01((e - (lead ? DT.raise0 : 2900)) / (lead ? 1400 : 1500)));
+function rifleHand(h, S, t, hs) {   // h.s = +1 works the trigger; the other holds the barrel. Both take hold before it moves
+  const e = Math.min(DF.e, DT.contact), lead = h.s > 0, k = ease(clamp01((e - DT.raise0 - (lead ? 0 : 200)) / 1200));
   const W = restW(h).clone().lerp(rifle.localToWorld(new THREE.Vector3(lead ? .3 : -.3, -.35, lead ? 2.0 : 4.7)), k); W.y += Math.sin(Math.PI * k) * .8;
   pose(h, W, Math.atan2(W.x - S.x, W.z - S.z), mixN(.06, .25, k), mixN(.22, .8, k), mixN(.5, .9, k), .1, hs, S, DF.f.contact ? DF.tFreeze : t);
 }
@@ -2602,7 +2631,7 @@ function wfBuildWorld() {
     const glow = new THREE.Mesh(new THREE.PlaneGeometry(520, 520), new THREE.MeshBasicMaterial({ map: wfSoftTex("rgba(190,210,255,.55)", "rgba(120,150,220,0)"), transparent: true, blending: THREE.AdditiveBlending, fog: false, depthWrite: false })); glow.position.copy(md).multiplyScalar(715); glow.lookAt(0, 0, 0); root.add(glow); WF.moonMesh = moon; }
   // ---- lights: moonlight with shadows that follows the player, a cold pool of light in the clearing, a faint front fill, a sky/ground wash ----
   WF.hemi = new THREE.HemisphereLight(0x5a7cb0, 0x141c26, 1.25); root.add(WF.hemi);
-  WF.moon = new THREE.DirectionalLight(0xbcd0f8, 1.2); WF.moon.castShadow = true; WF.moon.shadow.mapSize.set(LOWPOW ? 1024 : 2048, LOWPOW ? 1024 : 2048);
+  WF.moon = new THREE.DirectionalLight(0xbcd0f8, 1.2); WF.moon.castShadow = true; WF.moon.shadow.mapSize.set(1024, 1024);
   Object.assign(WF.moon.shadow.camera, { left: -50, right: 50, top: 50, bottom: -50, near: 20, far: 420 }); WF.moon.shadow.bias = -.0007; WF.moon.shadow.normalBias = .5; root.add(WF.moon, WF.moon.target);
   WF.pool = new THREE.SpotLight(0xc4d6ff, 0, 0, .5, .9, 1); WF.pool.position.set(-22, 105, -46); WF.pool.target.position.set(0, 0, 0); root.add(WF.pool, WF.pool.target);
   WF.fill = new THREE.DirectionalLight(0x6a86b8, .32); WF.fill.position.set(18, 30, 90); root.add(WF.fill, WF.fill.target);
@@ -2979,11 +3008,12 @@ const WFQ = new THREE.Quaternion(), WFQ2 = new THREE.Quaternion(), WFE = new THR
 function wfGameCam(t, np, lt) { seatPose(np, lt, view.p || 0); }
 function wfCamera(dt, t) {
   if (WF.dbgCam) { camera.updateMatrixWorld(true); return; }
-  const u = WF.u, p = wfPathP(u), tg = wfPathT(u), ts = WF.T, bp = WF.bp = (WF.bp || 0) + WF.pv * dt * (WF.sprint ? .065 : .22 - .11 * WF.chase), sp = Math.min(1, WF.pv / 5);
+  const u = WF.u, p = wfPathP(u), tg = wfPathT(u), ts = WF.T, bp = WF.bp = (WF.bp || 0) + WF.pv * dt * (WF.sprint ? .052 : .22 - .11 * WF.chase), sp = Math.min(1, WF.pv / 5);
   const gy = wfH(p.x, p.z), rx = -tg.z, rz = tg.x; WF.eyeY = (WF.eyeY === undefined ? gy + WF_EYE : WF.eyeY + (gy + WF_EYE - WF.eyeY) * Math.min(1, dt * 3));
-  const bobY = Math.abs(Math.sin(bp * 6.283)) * (.15 + .75 * WF.chase) * sp, sway = Math.sin(bp * 6.283) * (.08 + .3 * WF.chase) * sp; WF.shake *= Math.exp(-dt * 3.2); WF.kickYaw *= Math.exp(-dt * 2.4); WF.kickPitch = (WF.kickPitch || 0) * Math.exp(-dt * 2.8);
+  const bobY = (.5 - .5 * Math.cos(bp * 12.566)) * (.12 + .32 * WF.chase) * sp, sway = Math.sin(bp * 6.283) * (.08 + .12 * WF.chase) * sp; WF.shake *= Math.exp(-dt * 3.2); WF.kickYaw *= Math.exp(-dt * 2.4); WF.kickPitch = (WF.kickPitch || 0) * Math.exp(-dt * 2.8);
   const sh = WF.shake, sx = (Math.sin(ts * 53) + Math.sin(ts * 37.3)) * .5 * sh * .5, sy = (Math.sin(ts * 61.7) + Math.sin(ts * 41)) * .5 * sh * .45;
-  const wp = _t1.set(p.x + rx * sway + sx, WF.eyeY + bobY + sy, p.z + rz * sway); wfCollide(wp, 1.2); wp.y -= (WF.fall || 0) * 5.4; const rc = WF.recoil || 0; WF.recoil = rc * Math.exp(-dt * 3.5); let yaw = Math.atan2(-tg.x, -tg.z) + Math.sin(ts * .31) * .012 + WF.kickYaw; if (WF.aimK) yaw += wgAngD(yaw, Math.atan2(wp.x - WF.aim.x, wp.z - WF.aim.z)) * WF.aimK; let pitch = Math.sin(bp * 12.566 + 1) * .006 + WF.kickPitch + sh * .01 * Math.sin(ts * 47) + Math.sin(ts * .23) * .01 + rc * Math.sin(rc * 3.14) * .5, roll = sway * .035 + sh * .012 * Math.sin(ts * 39);
+  const wp = _t1.set(p.x + rx * sway + sx, WF.eyeY + bobY + sy, p.z + rz * sway); { const x0 = wp.x, z0 = wp.z; wfCollide(wp, 1.2); const a = 1 - Math.exp(-dt * 7); WF.cx = (WF.cx || 0) + (wp.x - x0 - (WF.cx || 0)) * a; WF.cz = (WF.cz || 0) + (wp.z - z0 - (WF.cz || 0)) * a; wp.x = x0 + WF.cx; wp.z = z0 + WF.cz; }   // glide round trunks instead of snapping
+  wp.y -= (WF.fall || 0) * 5.4; const rc = WF.recoil || 0; WF.recoil = rc * Math.exp(-dt * 3.5); let yaw = Math.atan2(-tg.x, -tg.z) + Math.sin(ts * .31) * .012 + WF.kickYaw; if (WF.aimK) yaw += wgAngD(yaw, Math.atan2(wp.x - WF.aim.x, wp.z - WF.aim.z)) * WF.aimK; let pitch = Math.sin(bp * 12.566 + 1) * .006 + WF.kickPitch + sh * .01 * Math.sin(ts * 47) + Math.sin(ts * .23) * .01 + rc * Math.sin(rc * 3.14) * .5, roll = sway * .035 + sh * .012 * Math.sin(ts * 39);
   let gl = 0; if (WF.glance) { const g = WF.glance; g.t += dt; gl = (g.look ? wgAngD(yaw, Math.atan2(wp.x - WG.pos.x, wp.z - WG.pos.z)) : g.a) * Math.pow(Math.sin(Math.PI * Math.min(1, g.t / g.dur)), .6); if (g.t >= g.dur) WF.glance = null; }
   { const f = WF.scope ? 11 : WF.lens || 62 + 22 * WF.chase + 9 * (WF.sprint || 0); if (Math.abs(camera.fov - f) > .05) { camera.fov = f; camera.updateProjectionMatrix(); } }
   if (WF.aimK) pitch += (Math.atan2(WF.aim.y - wp.y, Math.hypot(WF.aim.x - wp.x, WF.aim.z - wp.z)) - pitch) * WF.aimK;
@@ -3270,7 +3300,7 @@ function wfRim() {
 /* ---------- scripted running: the creature is put exactly where the script wants it each frame, and its gallop is driven from how fast that is ---------- */
 function wfDrive(dt) {
   const d = WF.drive; d.t += dt; const p = d.f(d.t), dx = p.x - WG.pos.x, dz = p.z - WG.pos.z, l = Math.hypot(dx, dz), k = d.dur ? d.t / d.dur : 0;
-  WG.v = Math.min(70, l / Math.max(dt, .001)); if (l > .02) WG.yaw += wgAngD(WG.yaw, Math.atan2(dx, dz)) * Math.min(1, dt * 16);
+  WG.v = Math.min(70, l / Math.max(dt, .001)); if (l > .02) WG.yaw += wgAngD(WG.yaw, Math.atan2(dx, dz)) * (1 - Math.exp(-dt * 9));
   WG.pos.x = p.x; WG.pos.z = p.z; WG.leap = p.y || 0; WG.gallop = WG.v > 6 && !d.air ? 1 : 0;
   if (d.dur && k >= 1) { WF.drive = null; WG.v = 0; WG.leap = 0; WG.gallop = 0; d.res(); }
 }
@@ -3311,8 +3341,9 @@ async function wfScript() {
     const U0 = 66; WF.u = U0; WF.eyeY = undefined; WF.turn = -Math.PI / 2; wfTween(WF, "turn", 0, .17); WF.clear = .5; wfTween(WF, "clear", .25, 1);
     WF.cap = 340; WF.spd = 37; WF.pv = 30; WF.chaseT = 1; WF.sprint = 1;
     const gaps = [[0, 44], [.9, 27], [1.7, 15], [2.5, 22], [3.3, 11], [4.2, 19], [5, 10], [6, 16], [7, 12], [60, 12]];
-    const gapAt = t => { let i = 0; while (i < gaps.length - 2 && t >= gaps[i + 1][0]) i++; const a = gaps[i], b = gaps[i + 1]; return mix(a[1], b[1], sstep(a[0], b[0], t)); };
-    const hunt = t => { const hop = (t % 1.45) / .5, q = wfPL(Math.max(0, WF.u - gapAt(t)), Math.sin(t * 2.6) * 7 + Math.sin(t * 6.1) * 2.2); return { x: q.x, z: q.z, y: hop < 1 ? Math.sin(hop * Math.PI) * 5 : 0 }; };
+    const gapAt = t => { let i = 0; while (i < gaps.length - 2 && t >= gaps[i + 1][0]) i++; const a = gaps[i], b = gaps[i + 1]; const u = clamp01((t - a[0]) / (b[0] - a[0])), p = gaps[Math.max(0, i - 1)][1], n = gaps[Math.min(gaps.length - 1, i + 2)][1], u2 = u * u;
+      return Math.max(9, .5 * (2 * a[1] + (b[1] - p) * u + (2 * p - 5 * a[1] + 4 * b[1] - n) * u2 + (3 * a[1] - p - 3 * b[1] + n) * u2 * u)); };
+    const hunt = t => { const q = wfPL(Math.max(0, WF.u - gapAt(t)), Math.sin(t * 1.7) * 5); return { x: q.x, z: q.z, y: Math.pow(Math.max(0, Math.sin(t * 4.3)), 2) * 2.2 }; };
     { const q = hunt(0); WG.pos.set(q.x, wgGround(q.x, q.z), q.z); WG.yaw = wfYawAlong(U0); WG.quad = 1; }
     wfRunTo(0, hunt); lookCam(3, true);
     for (const u of [140, 232]) { await wfUntil(() => WF.u >= u); WF.glance = { t: 0, dur: 1.15, a: 3.05, look: true }; wfSfx("growl", cpos(), 1.9); wfScream(.7); }
@@ -3479,7 +3510,9 @@ function wgPlay(t, dt) {
   const goal = H.on ? Math.max(-.5, Math.min(.5, H.T.x / 6)) : hover >= 0 ? Math.max(-.45, Math.min(.45, (cellXY(hover).x - BW / 2) / (BW / 2) * .5)) : 0, rc = WG.react;
   let tx = .1 + p * .2 + (H.on ? .22 : 0) - lean * .45 + (hover >= 0 && !H.on ? .1 : 0) - cap * .32, tz = Math.sin(t * .0004) * .07 + (hover >= 0 ? goal * -.25 : 0), jw = .1 + Math.max(0, Math.sin(t * .0013)) * .05 + cap * .3;
   if (rc) { const k = Math.min(1, (t - rc.t0) / 1800); if (rc.kind === "win") { tx += .55 * k; tz += .25 * k; jw = .35 * k; } else { tz += .2 * k; } }
-  const k = Math.min(1, dt * 3); head.rotation.x += (tx - head.rotation.x) * k; head.rotation.y += (goal - head.rotation.y) * Math.min(1, dt * 3); head.rotation.z += (tz - head.rotation.z) * Math.min(1, dt * 2.5); head.position.y = 5.0 + Math.sin(t * .0012) * .05;
+  tx += wander(t * 1.6, 3) * .12 + burst(t, 5300, 900) * .22; tz += burst(t, 4700, 600) * (Math.floor(t / 4700) % 2 ? .42 : -.42);
+  const look = goal + (H.on || hover >= 0 ? 0 : wander(t * 1.5, 6) * .42);
+  const k = Math.min(1, dt * 3); head.rotation.x += (tx - head.rotation.x) * k; head.rotation.y += (look - head.rotation.y) * Math.min(1, dt * 3); head.rotation.z += (tz - head.rotation.z) * Math.min(1, dt * 2.5); head.position.y = 5.0 + Math.sin(t * .0012) * .05;
   WG.jaw += (jw - WG.jaw) * Math.min(1, dt * 6); WG.jawG.rotation.x = WG.jaw; WF.eyeBoost = cap * .8;
   // the hands: drift a little, creep toward the board edge nearest the last stone, and drum their fingers on the earth
   hands.forEach((h, i) => { const s = h.s, near = H.on ? 0 : clamp01(Math.max(0, 1 - (t - (WG.lastMove || -1e9)) / 4500)), tx2 = s * 3.2 + (WG.lastT ? Math.max(-1, Math.min(1, WG.lastT.x / 6)) * 1.2 * near * (WG.lastT.x * s > 0 ? 1 : .4) : 0) + Math.sin(t * .00041 + i * 2.1) * .3, tz2 = -6.9 + near * 1.15 + Math.sin(t * .00033 + i) * .22;
@@ -3701,8 +3734,43 @@ async function typeIn(s) { const el = $("introT"); el.textContent = ""; for (let
   for (let i = 0; i < im.data.length; i += 4) { im.data[i] = im.data[i + 1] = im.data[i + 2] = Math.random() * 255; im.data[i + 3] = 255; }
   x.putImageData(im, 0, 0); setTimeout(snow, 70);
 })();
+function paintWaiver() {
+  const wv = $("waiver"), was = wv.style.display; wv.style.display = "block";
+  const W = wv.offsetWidth, H = wv.offsetHeight, tf = wv.style.transform; wv.style.transform = "translate(-50%,-50%)";
+  wvCanvas.width = W * 2; wvCanvas.height = H * 2; const c = wvCanvas.getContext("2d"), o = wv.getBoundingClientRect(), k = W / (o.width || W); c.scale(2, 2);
+  const g = c.createRadialGradient(W / 2, H * .35, 20, W / 2, H / 2, H * .75); g.addColorStop(0, "#e4d6ae"); g.addColorStop(.75, "#bda878"); g.addColorStop(1, "#8f7747"); c.fillStyle = g; c.fillRect(0, 0, W, H);
+  c.strokeStyle = "#3a2a14"; c.strokeRect(9, 9, W - 18, H - 18);
+  wv.querySelectorAll(".wvhead,.ink,.sigrow,#sigName,#sigPass,button,.wvwho").forEach(el => {
+    const r = el.getBoundingClientRect(); if (!r.width) return; const x = (r.left - o.left) * k, y = (r.top - o.top) * k, w = r.width * k, h = r.height * k, st = getComputedStyle(el);
+    if (el.tagName === "BUTTON") { c.fillStyle = st.backgroundColor; c.fillRect(x, y, w, h); }
+    if (parseFloat(st.borderBottomWidth)) { c.fillStyle = st.borderBottomColor; c.fillRect(x, y + h - 2, w, 2); }
+    if (el.classList.contains("sigrow")) return;
+    const words = String(el.tagName === "INPUT" ? el.value || el.placeholder : el.innerText).split(/\s+/), lh = parseFloat(st.lineHeight) || parseFloat(st.fontSize) * 1.5, lines = [""];
+    c.font = st.fontStyle + " " + st.fontWeight + " " + st.fontSize + " " + st.fontFamily; c.fillStyle = st.color;
+    words.forEach(t => { const n = (lines[lines.length - 1] + " " + t).trim(); if (c.measureText(n).width > w && lines[lines.length - 1]) lines.push(t); else lines[lines.length - 1] = n; });
+    const mid = el.tagName === "BUTTON" || st.textAlign === "center"; c.textAlign = mid ? "center" : "left"; c.textBaseline = "middle";
+    const top = el.tagName === "BUTTON" || el.tagName === "INPUT" ? y + h / 2 - (lines.length - 1) * lh / 2 : y + lh / 2;
+    lines.forEach((t, i) => c.fillText(t, mid ? x + w / 2 : x, top + i * lh));
+  });
+  wv.style.display = was; wv.style.transform = tf; waiverTex.dispose(); waiverTex.needsUpdate = true;
+}
+function waiver3d() {   // the menu is a sheet you hold: it follows the pointer, and can be dragged round
+  const wv = $("waiver"); let tx = 0, ty = 0, x = 0, y = 0, drag = null, last = performance.now();
+  const move = e => { const r = stage.getBoundingClientRect(), nx = (e.clientX - r.left) / r.width - .5, ny = (e.clientY - r.top) / r.height - .5;
+    if (drag) { ty = Math.max(-40, Math.min(40, (e.clientX - drag.x) * .25)); tx = Math.max(-35, Math.min(35, (drag.y - e.clientY) * .25)); } else { ty = nx * 22; tx = -ny * 16; } };
+  const down = e => { if (wv.contains(e.target) && !/INPUT|BUTTON/.test(e.target.tagName)) drag = { x: e.clientX, y: e.clientY }; }, up = () => { drag = null; };
+  addEventListener("pointermove", move); addEventListener("pointerdown", down); addEventListener("pointerup", up); addEventListener("pointercancel", up); wv.style.touchAction = "none";
+  (function f(now) {
+    if (wv.style.display === "none") { removeEventListener("pointermove", move); removeEventListener("pointerdown", down); removeEventListener("pointerup", up); removeEventListener("pointercancel", up); wv.style.transform = wv.style.boxShadow = ""; return; }
+    const a = 1 - Math.exp(-Math.min(50, Math.max(0, now - last)) / 110); last = now; x += (tx - x) * a; y += (ty - y) * a;
+    const P = stage.clientHeight / 2 / Math.tan(camera.fov * Math.PI / 360);
+    wv.style.transform = `translate(-50%,-50%) perspective(${P}px) rotateX(${x}deg) rotateY(${y}deg)`;
+    wv.style.boxShadow = [1, 2, 3, 4, 5].map(i => `${-y * i / 40}px ${x * i / 40 + i * .5}px 0 #7d6638`).join(",") + `,${-y}px ${x + 18}px 45px #000`;
+    requestAnimationFrame(f);
+  })(last);
+}
 async function signWaiver() {   // type your name on the line, press Enter or SIGN; the seal burns in
-  const wv = $("waiver"), inp = $("sigName"), btn = $("signBtn"); wv.style.display = "block"; inp.disabled = false; btn.style.display = ""; $("seal").style.display = "none"; $("wvMenu").style.display = "";
+  const wv = $("waiver"), inp = $("sigName"), btn = $("signBtn"); wv.style.display = "block"; waiver3d(); inp.disabled = false; btn.style.display = ""; $("seal").style.display = "none"; $("wvMenu").style.display = "";
   const acct = Online.state.profile && Online.state.profile.username;
   const pw = $("sigPass"), er = $("sigErr"), saved = acct || playerName || LS.get("goToeLastName") || "";
   inp.value = String(saved).slice(0, 14); inp.disabled = !!acct; pw.value = ""; er.textContent = ""; pw.style.display = acct || Online.state.mode === "off" ? "none" : "";
